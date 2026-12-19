@@ -29,8 +29,7 @@ class _TopOverlay extends StatelessWidget {
 
   _TopOverlay(
       // ignore: unused_element
-      {super.key,
-      required this.post,
+      {required this.post,
       this.poUserHash});
 
   void _toggle() => _isShown.value = !_isShown.value;
@@ -99,8 +98,7 @@ class _BottomOverlay extends StatelessWidget {
 
   _BottomOverlay(
       // ignore: unused_element
-      {super.key,
-      required this.imageKey,
+      {required this.imageKey,
       this.imageData,
       required this.isPainted,
       this.canReturnImageData = false,
@@ -222,8 +220,7 @@ class _ImageDialog extends StatelessWidget {
 
   const _ImageDialog(
       // ignore: unused_element
-      {super.key,
-      required this.fixWidth,
+      {required this.fixWidth,
       required this.fixHeight,
       required this.saveImage,
       required this.paint,

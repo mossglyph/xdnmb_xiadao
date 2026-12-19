@@ -66,7 +66,7 @@ class _Selection<T> {
 
 class _BackupDialog extends StatefulWidget {
   // ignore: unused_element
-  const _BackupDialog({super.key});
+  const _BackupDialog();
 
   @override
   State<_BackupDialog> createState() => _BackupDialogState();
@@ -182,7 +182,7 @@ class _BackupDialogState extends State<_BackupDialog> {
 
 class _Backup extends StatelessWidget {
   // ignore: unused_element
-  const _Backup({super.key});
+  const _Backup();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -206,7 +206,7 @@ class _RestoreDialog extends StatefulWidget {
   final String backupDir;
 
   // ignore: unused_element
-  const _RestoreDialog({super.key, required this.backupDir});
+  const _RestoreDialog({required this.backupDir});
 
   @override
   State<_RestoreDialog> createState() => _RestoreDialogState();
@@ -389,7 +389,7 @@ class _RestoreDialogState extends State<_RestoreDialog> {
 
 class _Restore extends StatelessWidget {
   // ignore: unused_element
-  const _Restore({super.key});
+  const _Restore();
 
   @override
   Widget build(BuildContext context) => ListTile(

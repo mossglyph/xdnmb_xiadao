@@ -4,8 +4,8 @@ publish_to: 'none'
 version: 0.5.2+13
 
 environment:
-  sdk: '>=3.4.1 <4.0.0'
-  flutter: '>=3.22.2 <3.23.0'
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.24.0'
 
 isar_version: &isar_version 3.1.7
 
@@ -23,7 +23,7 @@ dependencies:
   easy_refresh: ^3.4.0
   expandable_text: ^2.3.0
   file_picker: ^8.0.5
-  float_column: ^2.1.6
+  float_column: ^4.1.0
   flutter:
     sdk: flutter
   flutter_cache_manager: ^3.3.2
@@ -47,10 +47,8 @@ dependencies:
   infinite_scroll_pagination: ^4.0.0
   isar:
     version: *isar_version
-    hosted: https://pub.isar-community.dev/
   isar_flutter_libs:
     version: *isar_version
-    hosted: https://pub.isar-community.dev/
   loader_overlay: ^4.0.0
   media_scanner:
     git: https://github.com/wukgdu/media_scanner.git
@@ -83,7 +81,25 @@ dev_dependencies:
   hive_generator: ^2.0.1
   isar_generator:
     version: *isar_version
-    hosted: https://pub.isar-community.dev/
+
+# The former Isar package host returns HTTP 400. Pin all three packages to
+# the upstream 3.1.7 commit, including their internal hosted dependencies.
+dependency_overrides:
+  isar:
+    git:
+      url: https://github.com/isar-community/isar-community.git
+      ref: 671bf52bcf4842e93bf09a1e75f7e11d6717cfb1
+      path: packages/isar
+  isar_flutter_libs:
+    git:
+      url: https://github.com/isar-community/isar-community.git
+      ref: 671bf52bcf4842e93bf09a1e75f7e11d6717cfb1
+      path: packages/isar_flutter_libs
+  isar_generator:
+    git:
+      url: https://github.com/isar-community/isar-community.git
+      ref: 671bf52bcf4842e93bf09a1e75f7e11d6717cfb1
+      path: packages/isar_generator
 
 flutter:
   uses-material-design: true

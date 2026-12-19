@@ -137,8 +137,7 @@ class _FeedDialog extends StatelessWidget {
 
   const _FeedDialog(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.post,
       required this.onDelete});
 
@@ -347,8 +346,7 @@ class _FeedBody extends StatelessWidget {
 
   const _FeedBody(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.scrollController});
 
   @override
@@ -421,8 +419,7 @@ class _TagListDialog extends StatelessWidget {
 
   const _TagListDialog(
       // ignore: unused_element
-      {super.key,
-      required this.tag,
+      {required this.tag,
       this.count,
       required this.onAddedTag});
 
@@ -452,8 +449,7 @@ class _TagListItem extends StatefulWidget {
 
   const _TagListItem(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.tagId});
 
   @override
@@ -561,8 +557,7 @@ class _TagListBody extends StatelessWidget {
 
   const _TagListBody(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.scrollController});
 
   @override

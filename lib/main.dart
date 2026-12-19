@@ -42,11 +42,11 @@ void main() async {
 /// xdnmb 应用
 class _XdnmbApp extends StatelessWidget {
   // ignore: unused_element
-  const _XdnmbApp({super.key});
+  const _XdnmbApp();
 
   @override
   Widget build(BuildContext context) => GetMaterialApp(
-        title: '霞岛',
+        title: '霞岛EX',
         initialBinding: servicesBindings(),
         initialRoute: AppRoutes.home,
         onGenerateInitialRoutes: (initialRoute) =>

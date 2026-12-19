@@ -62,8 +62,7 @@ class _ForumName extends StatelessWidget {
 
   const _ForumName(
       // ignore: unused_element
-      {super.key,
-      required this.postListType,
+      {required this.postListType,
       required this.forumId,
       required this.onSelect});
 
@@ -113,7 +112,7 @@ class _ReportReasonDialog extends StatelessWidget {
   final String? text;
 
   // ignore: unused_element
-  _ReportReasonDialog({super.key, this.text});
+  _ReportReasonDialog({this.text});
 
   @override
   Widget build(BuildContext context) {
@@ -159,8 +158,7 @@ class _ReportReason extends StatefulWidget {
 
   const _ReportReason(
       // ignore: unused_element
-      {super.key,
-      this.reportReason,
+      {this.reportReason,
       required this.onReportReason});
 
   @override
@@ -270,8 +268,7 @@ class _ImageDialog extends StatelessWidget {
 
   _ImageDialog(
       // ignore: unused_element
-      {super.key,
-      required bool isWatermark,
+      {required bool isWatermark,
       required ImageConfig imageConfig,
       required this.onWatermark,
       required this.onImageConfig})
@@ -414,8 +411,7 @@ class _Image extends StatefulWidget {
 
   const _Image(
       // ignore: unused_element
-      {super.key,
-      required this.maxWidth,
+      {required this.maxWidth,
       required this.maxHeight,
       this.imagePath,
       this.imageData,
@@ -594,8 +590,7 @@ class _AttachDeviceInfo extends StatelessWidget {
 
   const _AttachDeviceInfo(
       // ignore: unused_element
-      {super.key,
-      required this.isChecked,
+      {required this.isChecked,
       required this.onCheck});
 
   @override
@@ -620,7 +615,7 @@ class _ShowEmoticon extends StatelessWidget {
   final RxBool showEmoticon;
 
   // ignore: unused_element
-  const _ShowEmoticon(this.showEmoticon, {super.key});
+  const _ShowEmoticon(this.showEmoticon);
 
   @override
   Widget build(BuildContext context) {
@@ -646,7 +641,7 @@ class _DiceDialog extends StatefulWidget {
   final InsertTextCallback onDice;
 
   // ignore: unused_element
-  const _DiceDialog({super.key, required this.onDice});
+  const _DiceDialog({required this.onDice});
 
   @override
   State<_DiceDialog> createState() => _DiceDialogState();
@@ -794,7 +789,7 @@ class _Dice extends StatelessWidget {
   final InsertTextCallback onDice;
 
   // ignore: unused_element
-  const _Dice({super.key, required this.onDice});
+  const _Dice({required this.onDice});
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -808,8 +803,7 @@ class _Spoiler extends StatelessWidget {
 
   const _Spoiler(
       // ignore: unused_element
-      {super.key,
-      required this.insertSpoiler});
+      {required this.insertSpoiler});
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -822,8 +816,7 @@ class _FullWidthSpace extends StatelessWidget {
 
   const _FullWidthSpace(
       // ignore: unused_element
-      {super.key,
-      required this.insertFullWidthSpace});
+      {required this.insertFullWidthSpace});
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -838,7 +831,7 @@ class _Paint extends StatelessWidget {
   final ValueSetter<Uint8List> onPaintImage;
 
   // ignore: unused_element
-  const _Paint({super.key, this.imageData, required this.onPaintImage});
+  const _Paint({this.imageData, required this.onPaintImage});
 
   @override
   Widget build(BuildContext context) {
@@ -864,8 +857,7 @@ class _SaveDraft extends StatelessWidget {
 
   const _SaveDraft(
       // ignore: unused_element
-      {super.key,
-      required this.getTitle,
+      {required this.getTitle,
       required this.getName,
       required this.getContent});
 
@@ -895,7 +887,7 @@ class _CookieList extends StatefulWidget {
   final String? poUserHash;
 
   // ignore: unused_element
-  const _CookieList({super.key, this.mainPostId, this.poUserHash});
+  const _CookieList({this.mainPostId, this.poUserHash});
 
   @override
   State<_CookieList> createState() => _CookieListState();
@@ -1011,7 +1003,7 @@ class _Cookie extends StatelessWidget {
   final String? poUserHash;
 
   // ignore: unused_element
-  const _Cookie({super.key, this.mainPostId, this.poUserHash});
+  const _Cookie({this.mainPostId, this.poUserHash});
 
   @override
   Widget build(BuildContext context) {
@@ -1078,8 +1070,7 @@ class _Post extends StatelessWidget {
 
   const _Post(
       // ignore: unused_element
-      {super.key,
-      required this.postList,
+      {required this.postList,
       this.forumId,
       this.poUserHash,
       this.isWatermark = false,
@@ -1296,7 +1287,7 @@ class _Post extends StatelessWidget {
                   } else if (postListType.isThreadType) {
                     if (postList.id == AppRoutes.feedbackId &&
                         isAttachDeviceInfo) {
-                      final buffer = StringBuffer('霞岛版本：');
+                      final buffer = StringBuffer('霞岛EX版本：');
                       final packageInfo = await PackageInfo.fromPlatform();
                       buffer.writeln(packageInfo.version);
 
@@ -1414,7 +1405,7 @@ class _EditEmoticon extends StatefulWidget {
   final EmoticonData? emoticon;
 
   // ignore: unused_element
-  const _EditEmoticon({super.key, this.emoticon});
+  const _EditEmoticon({this.emoticon});
 
   @override
   State<_EditEmoticon> createState() => _EditEmoticonState();
@@ -1526,7 +1517,7 @@ class _EmoticonDialog extends StatelessWidget {
   final EmoticonData emoticon;
 
   // ignore: unused_element
-  const _EmoticonDialog(this.emoticon, {super.key});
+  const _EmoticonDialog(this.emoticon);
 
   @override
   Widget build(BuildContext context) {
@@ -1575,7 +1566,7 @@ class _Emoticon extends StatefulWidget {
   final InsertTextCallback onTap;
 
   // ignore: unused_element
-  const _Emoticon({super.key, this.isAtBottom = false, required this.onTap});
+  const _Emoticon({this.isAtBottom = false, required this.onTap});
 
   @override
   State<_Emoticon> createState() => _EmoticonState();

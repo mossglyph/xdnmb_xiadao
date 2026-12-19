@@ -15,7 +15,7 @@ import '../widgets/post.dart';
 
 class _PopupMenuButton extends StatelessWidget {
   // ignore: unused_element
-  const _PopupMenuButton({super.key});
+  const _PopupMenuButton();
 
   @override
   Widget build(BuildContext context) => PopupMenuButton(
@@ -43,7 +43,7 @@ class _Screenshot extends StatelessWidget {
   final PostDraftData draft;
 
   // ignore: unused_element
-  const _Screenshot(this.draft, {super.key});
+  const _Screenshot(this.draft);
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -77,7 +77,7 @@ class _Screenshot extends StatelessWidget {
 
 class _DraftList extends StatelessWidget {
   // ignore: unused_element
-  const _DraftList({super.key});
+  const _DraftList();
 
   @override
   Widget build(BuildContext context) {

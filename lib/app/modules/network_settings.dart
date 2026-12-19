@@ -9,7 +9,7 @@ import '../widgets/listenable.dart';
 
 class _UseBackupApi extends StatelessWidget {
   // ignore: unused_element
-  const _UseBackupApi({super.key});
+  const _UseBackupApi();
 
   @override
   Widget build(BuildContext context) {
@@ -34,7 +34,7 @@ class _UseBackupApi extends StatelessWidget {
 
 class _ConnectionTimeout extends StatelessWidget {
   // ignore: unused_element
-  const _ConnectionTimeout({super.key});
+  const _ConnectionTimeout();
 
   @override
   Widget build(BuildContext context) {

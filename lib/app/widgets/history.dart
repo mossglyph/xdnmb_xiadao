@@ -330,7 +330,7 @@ class _HistoryHeader extends StatelessWidget {
   final HistoryController controller;
 
   // ignore: unused_element
-  const _HistoryHeader(this.controller, {super.key});
+  const _HistoryHeader(this.controller);
 
   @override
   Widget build(BuildContext context) => Obx(() {
@@ -381,8 +381,7 @@ class _BrowseHistoryItem extends StatefulWidget {
 
   const _BrowseHistoryItem(
       // ignore: unused_element
-      {super.key,
-      required this.browse,
+      {required this.browse,
       this.search,
       required this.decreaseCount});
 
@@ -516,8 +515,7 @@ class _BrowseHistoryBody extends StatelessWidget {
 
   const _BrowseHistoryBody(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.scrollController});
 
   @override
@@ -594,8 +592,7 @@ class _PostHistoryItem extends StatefulWidget {
 
   const _PostHistoryItem(
       // ignore: unused_element
-      {super.key,
-      required this.mainPost,
+      {required this.mainPost,
       this.search,
       required this.decreaseCount});
 
@@ -697,8 +694,7 @@ class _PostHistoryBody extends StatelessWidget {
 
   const _PostHistoryBody(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.scrollController});
 
   @override
@@ -775,8 +771,7 @@ class _ReplyHistoryItem extends StatefulWidget {
 
   const _ReplyHistoryItem(
       // ignore: unused_element
-      {super.key,
-      required this.reply,
+      {required this.reply,
       this.search,
       required this.decreaseCount});
 
@@ -887,8 +882,7 @@ class _ReplyHistoryBody extends StatelessWidget {
 
   const _ReplyHistoryBody(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.scrollController});
 
   @override

@@ -22,7 +22,7 @@ class _ReferenceDialog extends StatelessWidget {
   bool get _isMainPost => post.id == mainPostId;
 
   // ignore: unused_element
-  const _ReferenceDialog({super.key, required this.post, this.mainPostId});
+  const _ReferenceDialog({required this.post, this.mainPostId});
 
   @override
   Widget build(BuildContext context) {

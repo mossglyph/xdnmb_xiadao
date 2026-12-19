@@ -13,7 +13,7 @@ class _Confirm extends StatelessWidget {
   final PostFontSettingsController controller;
 
   // ignore: unused_element
-  const _Confirm(this.controller, {super.key});
+  const _Confirm(this.controller);
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -45,7 +45,7 @@ class _Restore extends StatelessWidget {
   final PostFontSettingsController controller;
 
   // ignore: unused_element
-  const _Restore(this.controller, {super.key});
+  const _Restore(this.controller);
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -94,7 +94,7 @@ class _FontSize extends StatelessWidget {
   final RxDouble fontSize;
 
   // ignore: unused_element
-  const _FontSize({super.key, required this.text, required this.fontSize});
+  const _FontSize({required this.text, required this.fontSize});
 
   @override
   Widget build(BuildContext context) => Obx(
@@ -128,7 +128,7 @@ class _FontWeight extends StatelessWidget {
   final RxInt fontWeight;
 
   // ignore: unused_element
-  const _FontWeight({super.key, required this.text, required this.fontWeight});
+  const _FontWeight({required this.text, required this.fontWeight});
 
   @override
   Widget build(BuildContext context) => Obx(
@@ -166,8 +166,7 @@ class _DoubleRange extends StatelessWidget {
 
   const _DoubleRange(
       // ignore: unused_element
-      {super.key,
-      required this.text,
+      {required this.text,
       required this.dialogText,
       required this.rxValue,
       required this.min,

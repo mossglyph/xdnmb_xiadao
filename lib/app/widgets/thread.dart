@@ -238,8 +238,7 @@ class _ThreadDialog extends StatelessWidget {
 
   const _ThreadDialog(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.post,
       required this.page});
 

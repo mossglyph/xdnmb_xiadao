@@ -12,7 +12,7 @@ import '../widgets/listenable.dart';
 
 class _DarkMode extends StatelessWidget {
   // ignore: unused_element
-  const _DarkMode({super.key});
+  const _DarkMode();
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +32,7 @@ class _DarkMode extends StatelessWidget {
 
 class _Feedback extends StatelessWidget {
   // ignore: unused_element
-  const _Feedback({super.key});
+  const _Feedback();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -46,7 +46,7 @@ class _Feedback extends StatelessWidget {
 
 class _AuthorQRCodeSponsor extends StatelessWidget {
   // ignore: unused_element
-  const _AuthorQRCodeSponsor({super.key});
+  const _AuthorQRCodeSponsor();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -57,7 +57,7 @@ class _AuthorQRCodeSponsor extends StatelessWidget {
 
 class _AuthorUrlSponsor extends StatelessWidget {
   // ignore: unused_element
-  const _AuthorUrlSponsor({super.key});
+  const _AuthorUrlSponsor();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -69,7 +69,7 @@ class _AuthorUrlSponsor extends StatelessWidget {
 
 class _XdnmbUrlSponsor extends StatelessWidget {
   // ignore: unused_element
-  const _XdnmbUrlSponsor({super.key});
+  const _XdnmbUrlSponsor();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -83,7 +83,7 @@ class _XdnmbUrlSponsor extends StatelessWidget {
 
 class _AppSource extends StatelessWidget {
   // ignore: unused_element
-  const _AppSource({super.key});
+  const _AppSource();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -95,7 +95,7 @@ class _AppSource extends StatelessWidget {
 
 class _AppLicense extends StatelessWidget {
   // ignore: unused_element
-  const _AppLicense({super.key});
+  const _AppLicense();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -112,7 +112,7 @@ class _AppLicense extends StatelessWidget {
 
 class _AppChangelog extends StatelessWidget {
   // ignore: unused_element
-  const _AppChangelog({super.key});
+  const _AppChangelog();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -132,7 +132,7 @@ class _AppVersion extends StatelessWidget {
       PackageInfo.fromPlatform().then((info) => info.version);
 
   // ignore: unused_element
-  _AppVersion({super.key});
+  _AppVersion();
 
   @override
   Widget build(BuildContext context) => ListTile(

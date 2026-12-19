@@ -1107,7 +1107,7 @@ class _SetTagColor extends StatefulWidget {
   final List<Widget> children;
 
   // ignore: unused_element
-  const _SetTagColor({super.key, required this.children});
+  const _SetTagColor({required this.children});
 
   @override
   State<_SetTagColor> createState() => _SetTagColorState();
@@ -1176,7 +1176,7 @@ class _AddOrEditTagDialog extends StatelessWidget {
   String? get _name => editedTag?.name ?? _tagName.value;
 
   // ignore: unused_element
-  _AddOrEditTagDialog({super.key, this.editedTag, this.onAdded})
+  _AddOrEditTagDialog({this.editedTag, this.onAdded})
       : _tagName = RxnString(editedTag?.name),
         _useDefaultColor = (editedTag?.useDefaultColor ?? true).obs,
         _userBackgroundColor = Rxn(editedTag?.backgroundColor),

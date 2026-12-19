@@ -156,7 +156,7 @@ class _AddFeed extends StatelessWidget {
   final int postId;
 
   // ignore: unused_element
-  const _AddFeed(this.postId, {super.key});
+  const _AddFeed(this.postId);
 
   @override
   Widget build(BuildContext context) => SimpleDialogOption(
@@ -180,8 +180,7 @@ class _BlockForum extends StatelessWidget {
 
   const _BlockForum(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.forumId});
 
   @override
@@ -223,7 +222,7 @@ class _ForumDialog extends StatelessWidget {
   final PostBase post;
 
   // ignore: unused_element
-  const _ForumDialog({super.key, required this.controller, required this.post});
+  const _ForumDialog({required this.controller, required this.post});
 
   @override
   Widget build(BuildContext context) => SimpleDialog(

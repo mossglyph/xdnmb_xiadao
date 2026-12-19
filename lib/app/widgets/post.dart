@@ -38,8 +38,7 @@ class _PostUser extends StatelessWidget {
 
   const _PostUser(
       // ignore: unused_element
-      {super.key,
-      required this.userHash,
+      {required this.userHash,
       this.isAdmin = false,
       this.isPo = false,
       this.showPoTag = false,
@@ -131,8 +130,7 @@ class _PostTime extends StatefulWidget {
 
   const _PostTime(
       // ignore: unused_element
-      {super.key,
-      required this.postTime,
+      {required this.postTime,
       this.showFullTime = true,
       this.longPressPostTimeToSwitch = true,
       this.textStyle});
@@ -196,8 +194,7 @@ class _PostId extends StatelessWidget {
 
   const _PostId(
       // ignore: unused_element
-      {super.key,
-      required this.postId,
+      {required this.postId,
       this.longPressPostIdToCopy = true,
       this.onTapPostId,
       this.textStyle});
@@ -236,8 +233,7 @@ class _PostReplyCount extends StatelessWidget {
 
   const _PostReplyCount(
       // ignore: unused_element
-      {super.key,
-      required this.replyCount,
+      {required this.replyCount,
       this.textStyle});
 
   @override
@@ -272,7 +268,7 @@ class _PostTitle extends StatelessWidget {
   final TextStyle? textStyle;
 
   // ignore: unused_element
-  const _PostTitle({super.key, required this.title, this.textStyle});
+  const _PostTitle({required this.title, this.textStyle});
 
   @override
   Widget build(BuildContext context) {
@@ -311,7 +307,7 @@ class _PostName extends StatelessWidget {
   final TextStyle? textStyle;
 
   // ignore: unused_element
-  const _PostName({super.key, required this.name, this.textStyle});
+  const _PostName({required this.name, this.textStyle});
 
   @override
   Widget build(BuildContext context) {
@@ -348,7 +344,7 @@ class _PostSage extends StatelessWidget {
   final TextStyle? textStyle;
 
   // ignore: unused_element
-  const _PostSage({super.key, this.textStyle});
+  const _PostSage({this.textStyle});
 
   @override
   Widget build(BuildContext context) {
@@ -395,8 +391,7 @@ class _PostTagDialog extends StatelessWidget {
 
   const _PostTagDialog(
       // ignore: unused_element
-      {super.key,
-      required this.post,
+      {required this.post,
       required this.tag,
       this.onDeleteTag});
 
@@ -433,8 +428,7 @@ class _PostTag extends StatefulWidget {
 
   const _PostTag(
       // ignore: unused_element
-      {super.key,
-      required this.post,
+      {required this.post,
       this.isPinned = false,
       this.textStyle,
       this.onDeleteTag});
@@ -905,8 +899,7 @@ class _PostHeader extends StatelessWidget {
 
   const _PostHeader(
       // ignore: unused_element
-      {super.key,
-      this.fontSize,
+      {this.fontSize,
       this.height,
       required this.child});
 

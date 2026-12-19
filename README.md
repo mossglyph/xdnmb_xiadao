@@ -1,4 +1,4 @@
-# 霞岛Alternative
+# 霞岛EX
 
 An alternative fork from [霞岛](https://github.com/orzogc/xdnmb).
 
