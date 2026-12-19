@@ -265,10 +265,14 @@ class ForumGroup {
 
   /// 从 map 数据中构造 [ForumGroup]
   ForumGroup._fromMap(Map<String, dynamic> map)
-      : id = int.parse(map['id']),
-        sort = int.tryParse(map['sort'] ?? '1') ?? 1,
-        name = map['name'] ?? '未知版块组',
-        status = map['status'] ?? 'n';
+      : id = map['id'] is int
+            ? map['id'] as int
+            : int.parse(map['id'].toString()),
+        sort = map['sort'] is int
+            ? map['sort'] as int
+            : (int.tryParse(map['sort']?.toString() ?? '1') ?? 1),
+        name = map['name']?.toString() ?? '未知版块组',
+        status = map['status']?.toString() ?? 'n';
 
   @override
   bool operator ==(Object other) =>
@@ -355,10 +359,16 @@ class Forum implements ForumBase {
       this.status = 'n'});
 
   /// 从 map 数据构造 [Forum]
-  Forum._fromMap(Map<String, dynamic> map)
-      : id = int.parse(map['id']),
-        forumGroupId = int.tryParse(map['fgroup'] ?? '4') ?? 4,
-        sort = int.tryParse(map['sort'] ?? '1') ?? 1,
+  Forum._fromMap(Map<String, dynamic> map, {int defaultGroupId = 4})
+      : id = map['id'] is int
+            ? map['id'] as int
+            : int.parse(map['id'].toString()),
+        forumGroupId = map['fgroup'] is int
+            ? map['fgroup'] as int
+            : (int.tryParse(map['fgroup']?.toString() ?? '') ?? defaultGroupId),
+        sort = map['sort'] is int
+            ? map['sort'] as int
+            : (int.tryParse(map['sort']?.toString() ?? '1') ?? 1),
         name = map['name'] ?? '未知版块',
         displayName = map['showName'] ?? '',
         message = map['msg'] ?? '',
@@ -432,10 +442,12 @@ class ForumList {
     List<Timeline>? timelineList;
 
     for (final Map<String, dynamic> map in decoded) {
-      forumGroupList.add(ForumGroup._fromMap(map));
+      final group = ForumGroup._fromMap(map);
+      forumGroupList.add(group);
 
       for (final Map<String, dynamic> forum in map['forums']) {
-        final id = int.parse(forum['id']);
+        final rawId = forum['id'];
+        final id = rawId is int ? rawId : int.parse(rawId.toString());
         if (id < 0) {
           timelineList ??= <Timeline>[];
           timelineList.add(Timeline(
@@ -443,7 +455,7 @@ class ForumList {
               name: forum['name'] ?? '未知时间线',
               message: forum['msg'] ?? ''));
         } else {
-          forumList.add(Forum._fromMap(forum));
+          forumList.add(Forum._fromMap(forum, defaultGroupId: group.id));
         }
       }
     }

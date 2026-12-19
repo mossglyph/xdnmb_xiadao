@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:nmbxd/app/data/models/forum.dart';
 import 'package:nmbxd/app/data/models/post.dart';
 import 'package:nmbxd/app/data/models/reply.dart';
 import 'package:nmbxd/app/data/models/tagged_post.dart';
+import 'package:nmbxd/app/data/services/forum.dart';
 import 'package:nmbxd/app/data/services/settings.dart';
 import 'package:nmbxd/app/utils/extensions.dart';
 import 'package:nmbxd/app/utils/responsive.dart';
@@ -232,6 +234,147 @@ void main() {
       expect(SettingsService.defaultPostHeaderFontSize, 14.0);
       expect(SettingsService.defaultPostContentFontSize, 16.0);
       expect(SettingsService.defaultPostContentLineHeight, 1.4);
+    });
+  });
+
+  group('Web-style forum grouping & collapsible sidebar items', () {
+    final sampleForums = <ForumData>[
+      ForumData.fromTimeline(
+        const Timeline(
+            id: 1, name: '综合线', displayName: '综合线', message: '', maxPage: 20),
+      ),
+      ForumData.fromTimeline(
+        const Timeline(
+            id: 2, name: '创作线', displayName: '创作线', message: '', maxPage: 30),
+      ),
+      ForumData.fromForum(
+        const Forum(
+            id: 4,
+            forumGroupId: 4,
+            sort: 2,
+            name: '综合版1',
+            message: '',
+            threadCount: 2000),
+      ),
+      ForumData.fromForum(
+        const Forum(
+            id: 98,
+            forumGroupId: 4,
+            sort: 2,
+            name: 'DANGER_U',
+            displayName: 'DANGER/U/',
+            message: '',
+            threadCount: 2000),
+      ),
+      ForumData.fromForum(
+        const Forum(
+            id: 14,
+            forumGroupId: 1,
+            sort: 0,
+            name: '动画综合',
+            displayName: '动画综合',
+            message: '',
+            threadCount: 2000),
+      ),
+      ForumData.fromForum(
+        const Forum(
+            id: 111,
+            forumGroupId: 5,
+            sort: 0,
+            name: '跑团',
+            displayName: '跑团',
+            message: '',
+            threadCount: 2000),
+      ),
+      ForumData(
+        id: 999,
+        name: '旧版块',
+        maxPage: 100,
+        isDeprecated: true,
+      ),
+    ];
+
+    test('groups timelines, API forum groups, and fallback forums in web order',
+        () {
+      final persistedGroups = <ForumGroupData>[
+        ForumGroupData.timeline(),
+        ForumGroupData.fromForumGroup(
+            const ForumGroup(id: 4, sort: 1, name: '综合')),
+        ForumGroupData.fromForumGroup(
+            const ForumGroup(id: 1, sort: 2, name: '亚文化')),
+        ForumGroupData.fromForumGroup(
+            const ForumGroup(id: 5, sort: 3, name: '创作')),
+        ForumGroupData.fromForumGroup(
+            const ForumGroup(id: 6, sort: 6, name: '管理')),
+      ];
+
+      final sections = ForumListService.buildGroupSections(
+        persistedGroups: persistedGroups,
+        forums: sampleForums,
+      );
+
+      // 空分组「管理」自动隐藏，未归类版块归入末尾「其他」
+      expect(sections.map((s) => s.group.name).toList(),
+          ['时间线', '综合', '亚文化', '创作', '其他']);
+      expect(sections[0].forums.map((f) => f.forumDisplayName).toList(),
+          ['综合线', '创作线']);
+      expect(sections[1].forums.map((f) => f.forumDisplayName).toList(),
+          ['综合版1', 'DANGER/U/']);
+      expect(sections[4].forums.single.id, 999);
+
+      // 仅版块模式（发串选版）不包含时间线分组
+      final onlyForumSections = ForumListService.buildGroupSections(
+        persistedGroups: persistedGroups,
+        forums: sampleForums,
+        onlyForum: true,
+      );
+      expect(onlyForumSections.map((s) => s.group.name).toList(),
+          ['综合', '亚文化', '创作', '其他']);
+    });
+
+    test('synthesizes fallback groups before first API group sync', () {
+      final sections = ForumListService.buildGroupSections(
+        persistedGroups: const <ForumGroupData>[],
+        forums: sampleForums,
+      );
+
+      expect(sections.map((s) => s.group.name).toList(),
+          ['时间线', '综合', '亚文化', '创作', '其他']);
+    });
+
+    test('flattens expanded and collapsed groups for sidebar ListView', () {
+      final groups = <ForumGroupData>[
+        ForumGroupData.timeline(isExpanded: false),
+        ForumGroupData.fromForumGroup(
+          const ForumGroup(id: 4, sort: 1, name: '综合'),
+          isExpanded: true,
+        ),
+        ForumGroupData.fromForumGroup(
+          const ForumGroup(id: 1, sort: 2, name: '亚文化'),
+          isExpanded: false,
+        ),
+      ];
+
+      final sections = ForumListService.buildGroupSections(
+        persistedGroups: groups,
+        forums: sampleForums.where((f) => !f.isDeprecated),
+      );
+      final sidebarItems = ForumListService.buildSidebarItems(sections);
+
+      // 时间线(收起) -> 综合(展开: 综合版1, DANGER/U/) -> 亚文化(收起) -> 创作(落入其他)
+      expect(sidebarItems.length, 7);
+      expect(sidebarItems[0], isA<ForumSidebarGroupHeader>());
+      expect((sidebarItems[0] as ForumSidebarGroupHeader).section.group.name,
+          '时间线');
+      expect(sidebarItems[1], isA<ForumSidebarGroupHeader>());
+      expect(
+          (sidebarItems[1] as ForumSidebarGroupHeader).section.group.name, '综合');
+      expect(sidebarItems[2], isA<ForumSidebarForumTile>());
+      final firstVisibleTile = sidebarItems[2] as ForumSidebarForumTile;
+      expect(firstVisibleTile.forum.id, 4);
+      expect(firstVisibleTile.isGuideTarget, isTrue);
+      expect(sections[0].containsForum(1, true), isTrue);
+      expect(sections[0].containsForum(4, false), isFalse);
     });
   });
 }

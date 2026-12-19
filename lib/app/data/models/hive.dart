@@ -3,6 +3,8 @@ export 'hive_web.dart' if (dart.library.io) 'hive_io.dart';
 abstract class HiveBoxName {
   static const String forums = 'forums';
 
+  static const String forumGroups = 'forumGroups';
+
   static const String settings = 'settings';
 
   static const String user = 'user';

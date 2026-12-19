@@ -270,7 +270,7 @@ class _EditForumNameState extends State<EditForumName> {
   }
 }
 
-class SelectForum extends StatelessWidget {
+class SelectForum extends StatefulWidget {
   final bool isOnlyForum;
 
   /// 选取版块时调用，参数是版块数据
@@ -280,23 +280,81 @@ class SelectForum extends StatelessWidget {
       {super.key, this.isOnlyForum = false, required this.onSelect});
 
   @override
+  State<SelectForum> createState() => _SelectForumState();
+}
+
+class _SelectForumState extends State<SelectForum> {
+  final Set<int> _collapsedGroupIds = <int>{};
+
+  @override
   Widget build(BuildContext context) {
-    final forums = ForumListService.to.forums;
+    final forumService = ForumListService.to;
+    final sections = forumService.groupSectionsFor(
+      forumService.forums,
+      onlyForum: widget.isOnlyForum,
+    );
+    final theme = Theme.of(context);
+    final groupColor = theme.brightness == Brightness.dark
+        ? Colors.red.shade300
+        : Colors.red.shade700;
 
     return SimpleDialog(
       children: [
-        for (final forum
-            in isOnlyForum ? forums.where((forum) => forum.isForum) : forums)
-          SimpleDialogOption(
-            onPressed: () => onSelect(forum),
-            child: ForumName(
-              forumId: forum.id,
-              isTimeline: forum.isTimeline,
-              isDeprecated: forum.isDeprecated,
-              textStyle: Theme.of(context).textTheme.bodyLarge,
-              maxLines: 1,
+        for (final section in sections) ...[
+          InkWell(
+            onTap: () {
+              setState(() {
+                if (!_collapsedGroupIds.remove(section.group.id)) {
+                  _collapsedGroupIds.add(section.group.id);
+                }
+              });
+            },
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 20.0, vertical: 8.0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ForumNameText(
+                      forumName: section.group.name,
+                      textStyle: (theme.textTheme.titleSmall ??
+                              const TextStyle(fontSize: 14.0))
+                          .copyWith(
+                        color: groupColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                      maxLines: 1,
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns:
+                        _collapsedGroupIds.contains(section.group.id) ? -0.25 : 0.0,
+                    duration: const Duration(milliseconds: 160),
+                    child: Icon(
+                      Icons.expand_more,
+                      size: 20.0,
+                      color: groupColor,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
+          if (!_collapsedGroupIds.contains(section.group.id))
+            for (final forum in section.forums)
+              SimpleDialogOption(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 32.0, vertical: 10.0),
+                onPressed: () => widget.onSelect(forum),
+                child: ForumName(
+                  forumId: forum.id,
+                  isTimeline: forum.isTimeline,
+                  isDeprecated: forum.isDeprecated,
+                  textStyle: theme.textTheme.bodyLarge,
+                  maxLines: 1,
+                ),
+              ),
+        ],
       ],
     );
   }
