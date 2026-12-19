@@ -20,8 +20,16 @@ void postListBack<T>({
         canPop: canPop,
         id: ControllerStacksService.to.getKeyId(index));
 
-void postListPop([int? index]) =>
-    Get.back(id: ControllerStacksService.to.getKeyId(index));
+void postListPop([int? index]) {
+  final stacks = ControllerStacksService.to;
+  if (stacks.isSplitViewActive.value) {
+    if (stacks.controllersCount(index) > 1) {
+      stacks.popController(index);
+    }
+    return;
+  }
+  Get.back(id: stacks.getKeyId(index));
+}
 
 void popAllPopup([int? index]) {
   Get.until((route) {
@@ -37,5 +45,5 @@ void openNewTabBackground(PostListController controller) =>
 
 void openNewTab(PostListController controller) {
   openNewTabBackground(controller);
-  PostListPage.pageKey.currentState!.jumpToLast();
+  PostListPage.pageKey.currentState?.jumpToLast();
 }

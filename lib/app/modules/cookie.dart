@@ -11,6 +11,7 @@ import '../data/services/xdnmb_client.dart';
 import '../routes/routes.dart';
 import '../utils/exception.dart';
 import '../utils/extensions.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
 import '../utils/url.dart';
@@ -557,8 +558,9 @@ class _CookieViewState extends State<CookieView> {
       appBar: AppBar(
         title: const Text('饼干'),
       ),
-      body: ListenBuilder(
-        listenable: user.userCookieListenable,
+      body: ResponsivePageBody(
+        child: ListenBuilder(
+          listenable: user.userCookieListenable,
         builder: (context, child) => ListView(
           children: [
             _Login(
@@ -672,6 +674,7 @@ class _CookieViewState extends State<CookieView> {
               },
             ),
           ].withDividerBetween(height: 10.0, thickness: 1.0),
+        ),
         ),
       ),
     );

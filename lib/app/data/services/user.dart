@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -110,7 +109,7 @@ class UserService extends GetxService {
     final client = XdnmbClientService.to.client;
 
     if (isLogin) {
-      client.xdnmbUserCookie = Cookie.fromSetCookieValue(userCookie!);
+      client.xdnmbUserCookie = HttpCookie.fromSetCookieValue(userCookie!);
     }
     if (hasBrowseCookie) {
       client.xdnmbCookie = XdnmbCookie(browseCookie!.userHash,
@@ -303,19 +302,31 @@ class UserService extends GetxService {
   void onInit() async {
     super.onInit();
 
-    const storage = FlutterSecureStorage();
     late final List<int> key;
-    if (await storage.containsKey(key: _secureKey)) {
-      final storageKey = await storage.read(key: _secureKey);
-      if (storageKey != null) {
-        key = base64.decode(storageKey);
+    try {
+      const storage = FlutterSecureStorage();
+      if (await storage.containsKey(key: _secureKey)) {
+        final storageKey = await storage.read(key: _secureKey);
+        if (storageKey != null) {
+          key = base64.decode(storageKey);
+        } else {
+          key = Hive.generateSecureKey();
+          await storage.write(key: _secureKey, value: base64.encode(key));
+        }
       } else {
         key = Hive.generateSecureKey();
         await storage.write(key: _secureKey, value: base64.encode(key));
       }
-    } else {
-      key = Hive.generateSecureKey();
-      await storage.write(key: _secureKey, value: base64.encode(key));
+    } catch (e) {
+      debugPrint('安全存储不可用（例如非 HTTPS 的局域网 H5 环境），回退至本地存储密钥：$e');
+      final fallbackBox = await Hive.openBox(HiveBoxName.webLocalSecret);
+      final existing = fallbackBox.get(_secureKey) as String?;
+      if (existing != null) {
+        key = base64.decode(existing);
+      } else {
+        key = Hive.generateSecureKey();
+        await fallbackBox.put(_secureKey, base64.encode(key));
+      }
     }
 
     _userBox = await Hive.openBox(HiveBoxName.user,
@@ -334,7 +345,7 @@ class UserService extends GetxService {
       debugPrint('userCookie change');
       final cookie = event.value as String?;
       XdnmbClientService.to.client.xdnmbUserCookie =
-          cookie != null ? Cookie.fromSetCookieValue(cookie) : null;
+          cookie != null ? HttpCookie.fromSetCookieValue(cookie) : null;
     });
 
     _browseCookieSubscription =

@@ -314,7 +314,8 @@ class ThreadAppBarPopupMenuButton extends StatelessWidget {
               child: const Text('版规'),
             ),
           PopupMenuItem(
-              onTap: BottomSheetController.editPostController.showEditPost,
+              onTap: () => BottomSheetController.editPostController
+                  .showForPostList(controller),
               child: const Text('回复')),
           PopupMenuItem(
             onTap: () async {

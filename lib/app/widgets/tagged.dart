@@ -6,6 +6,7 @@ import 'package:hive/hive.dart';
 import '../data/models/controller.dart';
 import '../data/models/tag.dart';
 import '../data/models/tagged_post.dart';
+import '../data/services/stack.dart';
 import '../data/services/tag.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
@@ -285,6 +286,10 @@ class _TaggedPostListItemState extends State<_TaggedPostListItem> {
         return Obx(() => widget.post.isVisible
             ? PostCard(
                 key: ValueKey<int>(_post.id),
+                isSelected: _mainPostId != null &&
+                    ControllerStacksService.to.isSplitViewActive.value &&
+                    ControllerStacksService.to.activeDetailThreadId() ==
+                        _mainPostId,
                 child: PostInkWell(
                   post: _post,
                   contentMaxLines: 8,
@@ -312,7 +317,8 @@ class _TaggedPostListItemState extends State<_TaggedPostListItem> {
                                         !_isMainPost &&
                                         _page != null)
                                     ? _post.id
-                                    : null);
+                                    : null,
+                                fromList: true);
                           }
                         }
                       : null,

@@ -871,6 +871,7 @@ class PostInkWell extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
         onTap: onTap != null ? () => onTap!(post) : null,
         onLongPress: onLongPress != null ? () => onLongPress!(post) : null,
+        onSecondaryTap: onLongPress != null ? () => onLongPress!(post) : null,
         mouseCursor: mouseCursor,
         hoverColor: hoverColor,
         child: content,
@@ -878,16 +879,35 @@ class PostInkWell extends StatelessWidget {
 }
 
 class PostCard extends StatelessWidget {
+  final bool isSelected;
+
   final Widget child;
 
-  const PostCard({super.key, required this.child});
+  const PostCard({
+    super.key,
+    this.isSelected = false,
+    required this.child,
+  });
 
   @override
-  Widget build(BuildContext context) => Card(
-        margin: const EdgeInsets.symmetric(vertical: 5.0),
-        elevation: 2.0,
-        child: child,
-      );
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 5.0),
+      elevation: 2.0,
+      clipBehavior: Clip.antiAlias,
+      shape: isSelected
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12.0),
+              side: BorderSide(
+                color: theme.colorScheme.primary,
+                width: 1.5,
+              ),
+            )
+          : null,
+      child: child,
+    );
+  }
 }
 
 class _PostHeader extends StatelessWidget {

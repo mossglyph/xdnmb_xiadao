@@ -13,6 +13,7 @@ import '../data/models/forum.dart';
 import '../data/services/blacklist.dart';
 import '../data/services/forum.dart';
 import '../data/services/settings.dart';
+import '../data/services/stack.dart';
 import '../data/services/xdnmb_client.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
@@ -125,7 +126,8 @@ class ForumAppBarPopupMenuButton extends StatelessWidget {
             child: const Text('版规'),
           ),
         PopupMenuItem(
-            onTap: BottomSheetController.editPostController.showEditPost,
+            onTap: () => BottomSheetController.editPostController
+                .showForPostList(controller),
             child: const Text('发串')),
         PopupMenuItem(
           onTap: () async {
@@ -349,29 +351,38 @@ class _ForumBodyState extends State<ForumBody> {
                           forumId: mainPost.forumId, timelineId: id)) ||
                   mainPost.isBlocked());
 
+          final stacks = ControllerStacksService.to;
           final Widget item = ListenBuilder(
             listenable: Listenable.merge([
               settings.forbidDuplicatedPostsListenable,
               if (controller.isTimeline) blacklist.forumBlacklistNotifier,
               blacklist.postAndUserBlacklistNotifier,
+              stacks.notifier,
             ]),
             builder: (context, child) => isShown()
                 ? AnchorItemWrapper(
                     key: thread.toValueKey(),
                     controller: scrollController,
                     index: thread.toIndex(),
-                    child: PostCard(
-                      child: PostInkWell(
-                        post: mainPost,
-                        poUserHash: mainPost.userHash,
-                        contentMaxLines: 8,
-                        showFullTime: false,
-                        showPostId: false,
-                        showForumName: controller.isTimeline,
-                        onTap: (post) => AppRoutes.toThread(
-                            mainPostId: mainPost.id, mainPost: mainPost),
-                        onLongPress: (post) => postListDialog(
-                          _ForumDialog(controller: controller, post: post),
+                    child: Obx(
+                      () => PostCard(
+                        isSelected: stacks.isSplitViewActive.value &&
+                            stacks.activeDetailThreadId() == mainPost.id,
+                        child: PostInkWell(
+                          post: mainPost,
+                          poUserHash: mainPost.userHash,
+                          contentMaxLines: 8,
+                          showFullTime: false,
+                          showPostId: false,
+                          showForumName: controller.isTimeline,
+                          onTap: (post) => AppRoutes.toThread(
+                            mainPostId: mainPost.id,
+                            mainPost: mainPost,
+                            fromList: true,
+                          ),
+                          onLongPress: (post) => postListDialog(
+                            _ForumDialog(controller: controller, post: post),
+                          ),
                         ),
                       ),
                     ),

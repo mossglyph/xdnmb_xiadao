@@ -1,11 +1,15 @@
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:loader_overlay/loader_overlay.dart';
 import 'package:permission_handler/permission_handler.dart';
+
+import '../data/models/hive.dart';
 
 import '../data/services/blacklist.dart';
 import '../data/services/draft.dart';
@@ -16,11 +20,13 @@ import '../data/services/settings.dart';
 import '../data/services/tag.dart';
 import '../data/services/user.dart';
 import '../utils/backup.dart';
-import '../utils/extensions.dart';
 import '../utils/history.dart';
 import '../utils/isar.dart';
+import '../utils/platform_file.dart';
 import '../utils/reference.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
+import '../utils/time.dart';
 import '../utils/toast.dart';
 import '../widgets/dialog.dart';
 import '../widgets/list_tile.dart';
@@ -29,6 +35,7 @@ import '../widgets/list_tile.dart';
 ///
 /// 返回是否成功获取权限
 Future<bool> _requestStoragePermission() async {
+  if (kIsWeb) return true;
   if (GetPlatform.isAndroid &&
       (await DeviceInfoPlugin().androidInfo).version.sdkInt >= 30) {
     PermissionStatus status = await Permission.manageExternalStorage.status;
@@ -122,6 +129,27 @@ class _BackupDialogState extends State<_BackupDialog> {
             final num = 0.obs;
 
             try {
+              if (kIsWeb) {
+                final exportPayload = <String, dynamic>{
+                  'version': 1,
+                  'exportedAt': DateTime.now().toUtc().toIso8601String(),
+                  'webBrowseHistory':
+                      Hive.box<Map>(HiveBoxName.webBrowseHistory).toMap(),
+                  'webPostHistory':
+                      Hive.box<Map>(HiveBoxName.webPostHistory).toMap(),
+                  'webReplyHistory':
+                      Hive.box<Map>(HiveBoxName.webReplyHistory).toMap(),
+                  'webTaggedPosts':
+                      Hive.box<Map>(HiveBoxName.webTaggedPosts).toMap(),
+                };
+                final bytes =
+                    Uint8List.fromList(utf8.encode(json.encode(exportPayload)));
+                final fname = 'xdnmb_web_backup_${filenameFromTime()}.json';
+                await triggerBrowserDownload(bytes, fname,
+                    mimeType: 'application/json');
+                showToast('已开始下载网页端备份：$fname');
+                return;
+              }
               showToast('请选择备份文件的保存位置');
               // autocorrect: false
               final path =
@@ -401,6 +429,43 @@ class _Restore extends StatelessWidget {
               showToast('请选取应用备份数据');
 
               try {
+                if (kIsWeb) {
+                  final result = await FilePicker.platform.pickFiles(
+                    dialogTitle: '霞岛EX 网页端备份',
+                    type: FileType.custom,
+                    allowedExtensions: ['json'],
+                    withData: true,
+                    lockParentWindow: true,
+                  );
+                  if (result != null && result.files.single.bytes != null) {
+                    final decoded = json.decode(
+                            utf8.decode(result.files.single.bytes!))
+                        as Map<String, dynamic>;
+                    Future<void> importBox(String key, String boxName) async {
+                      final map = decoded[key];
+                      if (map is Map) {
+                        final box = Hive.box<Map>(boxName);
+                        for (final e in map.entries) {
+                          if (e.value is Map) {
+                            await box.put(e.key.toString(), e.value as Map);
+                          }
+                        }
+                      }
+                    }
+
+                    await importBox(
+                        'webBrowseHistory', HiveBoxName.webBrowseHistory);
+                    await importBox(
+                        'webPostHistory', HiveBoxName.webPostHistory);
+                    await importBox(
+                        'webReplyHistory', HiveBoxName.webReplyHistory);
+                    await importBox(
+                        'webTaggedPosts', HiveBoxName.webTaggedPosts);
+                    showToast('网页端备份数据合并恢复成功');
+                  }
+                  return;
+                }
+
                 final result = await FilePicker.platform.pickFiles(
                     dialogTitle: 'xdnmb',
                     type: FileType.custom,
@@ -410,7 +475,7 @@ class _Restore extends StatelessWidget {
                 if (result != null) {
                   final path = result.files.single.path;
                   if (path != null) {
-                    Directory? backupDir;
+                    ExtractedBackupDir? backupDir;
                     try {
                       backupDir = await RestoreData.unzipBackupFile(path);
 
@@ -421,7 +486,7 @@ class _Restore extends StatelessWidget {
 
                       return;
                     } finally {
-                      await backupDir?.deleteIfExist();
+                      await backupDir?.dispose();
                     }
                   } else {
                     showToast('无法获取应用备份数据具体路径');
@@ -448,8 +513,10 @@ class BackupView extends StatelessWidget {
         appBar: AppBar(
           title: const Text('数据备份与恢复'),
         ),
-        body: ListView(
-          children: const [_Backup(), _Restore()],
+        body: ResponsivePageBody(
+          child: ListView(
+            children: const [_Backup(), _Restore()],
+          ),
         ),
       );
 }

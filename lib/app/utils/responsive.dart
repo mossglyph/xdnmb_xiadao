@@ -1,0 +1,91 @@
+import 'package:flutter/material.dart';
+
+/// 响应式断点与多端布局辅助工具（手机 / 安卓平板 / H5 / 桌面端）
+abstract class AppResponsive {
+  /// 手机竖屏 / 窄屏 H5 最大宽度
+  static const double compactMaxWidth = 600.0;
+
+  /// 支持左右「主从分栏」的最小窗口宽度（平板横屏、折叠屏展开、桌面端、宽屏 H5）
+  static const double splitViewMinWidth = 760.0;
+
+  /// 常驻左侧导航栏自动展开的推荐最小宽度
+  static const double dockedSidebarMinWidth = 840.0;
+
+  /// 单栏模式下串详情舒适阅读最大宽度
+  static const double threadMaxReadingWidth = 880.0;
+
+  /// 设置与二级列表页面的最大居中宽度
+  static const double settingsMaxWidth = 760.0;
+
+  /// 弹窗默认最大宽度
+  static const double dialogMaxWidth = 560.0;
+
+  /// 宽屏发串悬浮窗最大宽度
+  static const double composerDialogMaxWidth = 640.0;
+
+  static bool isCompactWidth(double width) => width < compactMaxWidth;
+
+  static bool canUseSplitView(double width) => width >= splitViewMinWidth;
+
+  static bool useDockedSidebar(double width) => width >= splitViewMinWidth;
+
+  static bool isCompact(BuildContext context) =>
+      isCompactWidth(MediaQuery.sizeOf(context).width);
+
+  static bool isWide(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= splitViewMinWidth;
+
+  /// 计算瀑布流列数
+  static int waterfallColumns({
+    required double availableWidth,
+    required double maxCardWidth,
+  }) {
+    if (availableWidth < compactMaxWidth - 40.0) {
+      return 1;
+    }
+    final safeCardWidth = maxCardWidth.clamp(240.0, 640.0);
+    return (availableWidth / safeCardWidth).floor().clamp(2, 6);
+  }
+}
+
+/// 二级页面（设置、草稿箱、黑名单、饼干管理、备份等）在平板/桌面/宽屏 H5 下的居中限宽容器
+class ResponsivePageBody extends StatelessWidget {
+  final Widget child;
+  final double maxWidth;
+
+  const ResponsivePageBody({
+    super.key,
+    required this.child,
+    this.maxWidth = AppResponsive.settingsMaxWidth,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth <= maxWidth + 32.0) {
+          return child;
+        }
+        final theme = Theme.of(context);
+        return ColoredBox(
+          color: theme.scaffoldBackgroundColor,
+          child: Center(
+            child: Container(
+              constraints: BoxConstraints(maxWidth: maxWidth),
+              decoration: BoxDecoration(
+                color: theme.cardColor,
+                border: Border.symmetric(
+                  vertical: BorderSide(
+                    color: theme.dividerColor.withValues(alpha: 0.25),
+                    width: 1.0,
+                  ),
+                ),
+              ),
+              child: child,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

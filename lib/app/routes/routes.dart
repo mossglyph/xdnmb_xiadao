@@ -153,13 +153,16 @@ abstract class AppRoutes {
           int page = 1,
           bool cancelAutoJump = false,
           int? jumpToId,
-          PostBase? mainPost}) =>
-      ControllerStacksService.to.pushController(ThreadController(
-          id: mainPostId,
-          page: page,
-          mainPost: mainPost,
-          cancelAutoJump: cancelAutoJump,
-          jumpToId: jumpToId));
+          PostBase? mainPost,
+          bool fromList = false}) =>
+      ControllerStacksService.to.openThreadController(
+          ThreadController(
+              id: mainPostId,
+              page: page,
+              mainPost: mainPost,
+              cancelAutoJump: cancelAutoJump,
+              jumpToId: jumpToId),
+          fromList: fromList);
 
   static void toOnlyPoThread<T>(
           {required int mainPostId,

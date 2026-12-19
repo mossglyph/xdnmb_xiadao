@@ -1,0 +1,120 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nmbxd/app/data/models/post.dart';
+import 'package:nmbxd/app/data/models/reply.dart';
+import 'package:nmbxd/app/data/models/tagged_post.dart';
+import 'package:nmbxd/app/utils/extensions.dart';
+import 'package:nmbxd/app/utils/responsive.dart';
+import 'package:xdnmb_api/xdnmb_api.dart';
+
+void main() {
+  group('64-bit JS-safe post index & tagged post ID packing', () {
+    test('encodes and decodes page and postId without 32-bit truncation', () {
+      const postId = 52940632;
+      const page = 138;
+      final packed = postId.postIdToPostIndex(page);
+
+      expect(packed.pageFromPostIndex, page);
+      expect(packed.postIdFromPostIndex, postId);
+    });
+
+    test('distinguishes normal post, post history, and reply history IDs', () {
+      const normalId = 50000001;
+      expect(normalId.isNormalPost, isTrue);
+      expect(normalId.isPostHistory, isFalse);
+      expect(normalId.isReplyHistory, isFalse);
+      expect(normalId.postId, normalId);
+      expect(normalId.historyId, isNull);
+
+      final postHistId = PostData.getTaggedPostId(42);
+      expect(postHistId.isNormalPost, isFalse);
+      expect(postHistId.isPostHistory, isTrue);
+      expect(postHistId.isReplyHistory, isFalse);
+      expect(postHistId.historyId, 42);
+
+      final replyHistId = ReplyData.getTaggedPostId(99);
+      expect(replyHistId.isNormalPost, isFalse);
+      expect(replyHistId.isPostHistory, isFalse);
+      expect(replyHistId.isReplyHistory, isTrue);
+      expect(replyHistId.historyId, 99);
+
+      final tagged = TaggedPost(
+        id: replyHistId,
+        forumId: 4,
+        postTime: DateTime.utc(2026, 12, 20),
+        userHash: 'AbCdEf1',
+        name: '',
+        title: '',
+        content: '测试',
+        isAdmin: false,
+        hasImage: false,
+        taggedTime: DateTime.utc(2026, 12, 20),
+        tags: [1],
+      );
+      final updated = tagged.copyWithId(256);
+      expect(updated.id.isReplyHistory, isTrue);
+      expect(updated.id.historyId, 256);
+    });
+  });
+
+  group('HttpCookie & XdnmbProxy', () {
+    test('parses Set-Cookie header and preserves attributes', () {
+      const raw =
+          'memberUserspapapa=abc123xyz; Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/; HttpOnly';
+      final cookie = HttpCookie.fromSetCookieValue(raw);
+      expect(cookie.name, 'memberUserspapapa');
+      expect(cookie.value, 'abc123xyz');
+      expect(cookie.toCookie, 'memberUserspapapa=abc123xyz');
+      expect(cookie.expires, DateTime.utc(2026, 10, 21, 7, 28, 0));
+
+      final roundTrip = HttpCookie.fromSetCookieValue(cookie.toString());
+      expect(roundTrip.name, 'memberUserspapapa');
+      expect(roundTrip.value, 'abc123xyz');
+      expect(roundTrip.expires, cookie.expires);
+    });
+
+    test('wraps and unwraps target URLs cleanly', () {
+      XdnmbProxy.proxyUrl = 'http://127.0.0.1:8787/proxy';
+      XdnmbProxy.proxyImages = true;
+
+      final target = Uri.parse('https://api.nmb.best/Api/showf?id=4&page=1');
+      final wrapped = XdnmbProxy.wrapUri(target);
+      expect(wrapped.host, '127.0.0.1');
+      expect(wrapped.port, 8787);
+      expect(wrapped.path, '/proxy');
+      expect(XdnmbProxy.unwrapUri(wrapped), target);
+
+      final imgWrapped =
+          XdnmbProxy.wrapImageUrl('https://image.nmb.best/thumb/2026.jpg');
+      expect(imgWrapped, contains('127.0.0.1:8787/proxy'));
+
+      XdnmbProxy.proxyUrl = '';
+      expect(XdnmbProxy.wrapUri(target), target);
+    });
+  });
+
+  group('AppResponsive breakpoints & waterfall columns', () {
+    test('computes responsive breakpoints and masonry column counts', () {
+      expect(AppResponsive.isCompactWidth(390), isTrue);
+      expect(AppResponsive.canUseSplitView(600), isFalse);
+      expect(AppResponsive.canUseSplitView(800), isTrue);
+      expect(AppResponsive.useDockedSidebar(960), isTrue);
+
+      expect(
+        AppResponsive.waterfallColumns(availableWidth: 420, maxCardWidth: 380),
+        1,
+      );
+      expect(
+        AppResponsive.waterfallColumns(availableWidth: 800, maxCardWidth: 380),
+        2,
+      );
+      expect(
+        AppResponsive.waterfallColumns(availableWidth: 1200, maxCardWidth: 380),
+        3,
+      );
+      expect(
+        AppResponsive.waterfallColumns(availableWidth: 1680, maxCardWidth: 380),
+        4,
+      );
+    });
+  });
+}

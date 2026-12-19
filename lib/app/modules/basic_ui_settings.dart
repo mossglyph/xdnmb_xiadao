@@ -3,9 +3,93 @@ import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:get/get.dart';
 
 import '../data/services/settings.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
+import '../utils/toast.dart';
 import '../widgets/dialog.dart';
 import '../widgets/listenable.dart';
+
+class _WideLayoutSettings extends StatelessWidget {
+  const _WideLayoutSettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = SettingsService.to;
+    final textStyle = Theme.of(context).textTheme.bodyMedium;
+
+    return ListenBuilder(
+      listenable: settings.wideLayoutListenable,
+      builder: (context, child) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: const Text('宽屏主界面布局模式'),
+            subtitle: const Text('适用于安卓平板横屏、桌面端窗口与宽屏 H5'),
+            trailing: DropdownButton<int>(
+              value: settings.wideLayoutMode,
+              alignment: Alignment.centerRight,
+              underline: const SizedBox.shrink(),
+              icon: const SizedBox.shrink(),
+              style: textStyle,
+              onChanged: (value) {
+                if (value != null) {
+                  settings.wideLayoutMode = value;
+                }
+              },
+              items: const [
+                DropdownMenuItem<int>(
+                  value: 0,
+                  alignment: Alignment.centerRight,
+                  child: Text('主从分栏（左列表 + 右串详情）'),
+                ),
+                DropdownMenuItem<int>(
+                  value: 1,
+                  alignment: Alignment.centerRight,
+                  child: Text('多列瀑布流（网格卡片 + 居中阅读）'),
+                ),
+              ],
+            ),
+          ),
+          SwitchListTile(
+            title: const Text('宽屏显示顶部多标签栏'),
+            subtitle: const Text('支持鼠标中键关闭与右键菜单管理标签页'),
+            value: settings.showWideTabBar,
+            onChanged: (value) => settings.showWideTabBar = value,
+          ),
+          SwitchListTile(
+            title: const Text('宽屏展开左侧常驻导航栏'),
+            value: settings.wideSidebarExpanded,
+            onChanged: (value) => settings.wideSidebarExpanded = value,
+          ),
+          ListTile(
+            title: const Text('瀑布流单列卡片最大宽度'),
+            subtitle: const Text('宽度越小同屏列数越多'),
+            trailing: Text('${settings.waterfallMaxCardWidth.toInt()} px'),
+            onTap: () async {
+              final width = await Get.dialog<double>(NumRangeDialog<double>(
+                text: '最大宽度',
+                initialValue: settings.waterfallMaxCardWidth,
+                min: SettingsService.minWaterfallMaxCardWidth,
+                max: SettingsService.maxWaterfallMaxCardWidth,
+              ));
+              if (width != null) {
+                settings.waterfallMaxCardWidth = width;
+              }
+            },
+          ),
+          ListTile(
+            title: const Text('重置主从分栏左右宽度比例'),
+            trailing: Text('${(settings.splitPaneRatio * 100).round()}%'),
+            onTap: () {
+              settings.splitPaneRatio = 0.42;
+              showToast('已恢复默认分栏宽度比例');
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _EndDrawerContent extends StatelessWidget {
   // ignore: unused_element
@@ -347,24 +431,28 @@ class BasicUISettingsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('界面基本设置')),
-        body: ListView(
-          children: [
-            const _EndDrawerContent(),
-            const Divider(height: 10.0, thickness: 1.0),
-            const _AutoHideAppBar(),
-            const _FloatingButton(),
-            if (GetPlatform.isMobile) const _DrawerDragRatio(),
-            if (SettingsService.isAllowTransparentSystemNavigationBar)
-              const _TransparentSystemNavigationBar(),
-            const Divider(height: 10.0, thickness: 1.0),
-            const _ShowPoCookieTag(),
-            const _PoCookieColor(),
-            const _ShowUserCookieNote(),
-            const _ShowUserCookieColor(),
-            const Divider(height: 10.0, thickness: 1.0),
-            const _ShowRelativeTime(),
-            const _ShowLatestPostTimeInFeed(),
-          ],
+        body: ResponsivePageBody(
+          child: ListView(
+            children: [
+              const _WideLayoutSettings(),
+              const Divider(height: 10.0, thickness: 1.0),
+              const _EndDrawerContent(),
+              const Divider(height: 10.0, thickness: 1.0),
+              const _AutoHideAppBar(),
+              const _FloatingButton(),
+              if (GetPlatform.isMobile) const _DrawerDragRatio(),
+              if (SettingsService.isAllowTransparentSystemNavigationBar)
+                const _TransparentSystemNavigationBar(),
+              const Divider(height: 10.0, thickness: 1.0),
+              const _ShowPoCookieTag(),
+              const _PoCookieColor(),
+              const _ShowUserCookieNote(),
+              const _ShowUserCookieColor(),
+              const Divider(height: 10.0, thickness: 1.0),
+              const _ShowRelativeTime(),
+              const _ShowLatestPostTimeInFeed(),
+            ],
+          ),
         ),
       );
 }

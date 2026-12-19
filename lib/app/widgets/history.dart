@@ -8,6 +8,7 @@ import '../data/models/history.dart';
 import '../data/models/post.dart';
 import '../data/models/reply.dart';
 import '../data/services/settings.dart';
+import '../data/services/stack.dart';
 import '../data/services/time.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
@@ -448,6 +449,9 @@ class _BrowseHistoryItemState extends State<_BrowseHistoryItem> {
           () => widget.browse.isVisible
               ? PostCard(
                   key: ValueKey<int>(_history.id),
+                  isSelected: ControllerStacksService.to.isSplitViewActive.value &&
+                      ControllerStacksService.to.activeDetailThreadId() ==
+                          _history.id,
                   child: PostInkWell(
                     post: _history,
                     poUserHash: _history.userHash,
@@ -484,8 +488,11 @@ class _BrowseHistoryItemState extends State<_BrowseHistoryItem> {
                         ),
                       // autocorrect: true
                     ]),
-                    onTap: (post) =>
-                        AppRoutes.toThread(mainPostId: post.id, mainPost: post),
+                    onTap: (post) => AppRoutes.toThread(
+                      mainPostId: post.id,
+                      mainPost: post,
+                      fromList: true,
+                    ),
                     onLongPress: (post) => postListDialog(SavedPostDialog(
                       post: post,
                       mainPostId: post.id,
@@ -647,6 +654,10 @@ class _PostHistoryItemState extends State<_PostHistoryItem> {
             () => widget.mainPost.isVisible
                 ? PostCard(
                     key: ValueKey<int>(_post.id),
+                    isSelected: _post.hasPostId &&
+                        ControllerStacksService.to.isSplitViewActive.value &&
+                        ControllerStacksService.to.activeDetailThreadId() ==
+                            _post.postId,
                     child: PostInkWell(
                       post: _post.toPost(),
                       poUserHash: _post.userHash,
@@ -661,7 +672,10 @@ class _PostHistoryItemState extends State<_PostHistoryItem> {
                           ? (post) {
                               if (post.isNormalPost) {
                                 AppRoutes.toThread(
-                                    mainPostId: post.id, mainPost: post);
+                                  mainPostId: post.id,
+                                  mainPost: post,
+                                  fromList: true,
+                                );
                               }
                             }
                           : null,
@@ -851,7 +865,8 @@ class _ReplyHistoryItemState extends State<_ReplyHistoryItem> {
                       onTap: (post) => AppRoutes.toThread(
                           mainPostId: _reply.mainPostId,
                           page: _reply.page ?? 1,
-                          jumpToId: _reply.isComplete ? _reply.postId : null),
+                          jumpToId: _reply.isComplete ? _reply.postId : null,
+                          fromList: true),
                       onLongPress: (post) => postListDialog(SavedPostDialog(
                         post: post,
                         mainPostId: _reply.mainPostId,

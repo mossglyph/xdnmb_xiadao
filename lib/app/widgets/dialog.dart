@@ -26,6 +26,7 @@ import '../utils/exception.dart';
 import '../utils/extensions.dart';
 import '../utils/image.dart';
 import '../utils/navigation.dart';
+import '../utils/responsive.dart';
 import '../utils/text.dart';
 import '../utils/theme.dart';
 import '../utils/time.dart';
@@ -81,7 +82,11 @@ class InputDialog extends StatelessWidget {
         actionsPadding: const EdgeInsets.only(bottom: 10.0),
         actionsAlignment: MainAxisAlignment.spaceAround,
         title: title,
-        content: SingleChildScrollViewWithScrollbar(child: content),
+        content: ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: AppResponsive.dialogMaxWidth),
+          child: SingleChildScrollViewWithScrollbar(child: content),
+        ),
         actions: actions,
       );
 }
@@ -125,8 +130,12 @@ class ConfirmCancelDialog extends StatelessWidget {
           const EdgeInsets.only(left: 10.0, right: 10.0, bottom: 10.0),
       title: titleWidget ?? (title != null ? Text(title!) : null),
       content: (content != null || contentWidget != null)
-          ? SingleChildScrollViewWithScrollbar(
-              child: contentWidget ?? Text(content!))
+          ? ConstrainedBox(
+              constraints:
+                  const BoxConstraints(maxWidth: AppResponsive.dialogMaxWidth),
+              child: SingleChildScrollViewWithScrollbar(
+                  child: contentWidget ?? Text(content!)),
+            )
           : null,
       actions: (onConfirm != null || onCancel != null)
           ? [
@@ -403,7 +412,7 @@ class _ForumRuleDialogState extends State<ForumRuleDialog> {
                               child: CachedNetworkImage(
                                 imageUrl: image,
                                 cacheKey: hashImage(image, imageHashLength),
-                                cacheManager: XdnmbImageCacheManager(),
+                                cacheManager: xdnmbImageCacheManagerOrNull,
                                 progressIndicatorBuilder:
                                     loadingThumbImageIndicatorBuilder,
                                 errorWidget: loadingImageErrorBuilder,

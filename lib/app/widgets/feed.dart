@@ -10,6 +10,7 @@ import 'package:xdnmb_api/xdnmb_api.dart';
 import '../data/models/controller.dart';
 import '../data/models/tag.dart';
 import '../data/services/settings.dart';
+import '../data/services/stack.dart';
 import '../data/services/tag.dart';
 import '../data/services/time.dart';
 import '../data/services/user.dart';
@@ -277,10 +278,16 @@ class _FeedItemState extends State<_FeedItem> {
   @override
   Widget build(BuildContext context) {
     final settings = SettingsService.to;
+    final stacks = ControllerStacksService.to;
     final time = TimeService.to;
 
-    return PostCard(
-      child: FutureBuilder<DateTime?>(
+    return ListenBuilder(
+      listenable: stacks.notifier,
+      builder: (context, _) => Obx(
+        () => PostCard(
+          isSelected: stacks.isSplitViewActive.value &&
+              stacks.activeDetailThreadId() == _feed.id,
+          child: FutureBuilder<DateTime?>(
         future: _getLatestPostTime,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.done &&
@@ -321,8 +328,11 @@ class _FeedItemState extends State<_FeedItem> {
                       ),
                     )
                 : null,
-            onTap: (post) =>
-                AppRoutes.toThread(mainPostId: _feed.id, mainPost: _feed),
+            onTap: (post) => AppRoutes.toThread(
+              mainPostId: _feed.id,
+              mainPost: _feed,
+              fromList: true,
+            ),
             onLongPress: (post) => postListDialog(
               _FeedDialog(
                 controller: widget.controller,
@@ -332,6 +342,8 @@ class _FeedItemState extends State<_FeedItem> {
             ),
           );
         },
+      ),
+        ),
       ),
     );
   }

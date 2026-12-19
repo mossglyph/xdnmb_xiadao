@@ -5,6 +5,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../data/services/settings.dart';
 import '../data/services/version.dart';
 import '../routes/routes.dart';
+import '../utils/responsive.dart';
 import '../utils/toast.dart';
 import '../utils/url.dart';
 import '../widgets/dialog.dart';
@@ -163,27 +164,29 @@ class SettingsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('设置')),
-        body: ListView(
-          children: [
-            const ListTile(title: Text('饼干'), onTap: AppRoutes.toUser),
-            const ListTile(title: Text('黑名单'), onTap: AppRoutes.toBlacklist),
-            const ListTile(
-                title: Text('基本设置'), onTap: AppRoutes.toBasicSettings),
-            const ListTile(title: Text('界面设置'), onTap: AppRoutes.toUISettings),
-            const ListTile(
-                title: Text('高级设置'), onTap: AppRoutes.toAdvancedSettings),
-            const _DarkMode(),
-            const ListTile(title: Text('应用数据备份与恢复'), onTap: AppRoutes.toBackup),
-            const _Feedback(),
-            const ListTile(title: Text('客户端作者'), subtitle: Text('Orzogc')),
-            const _AuthorQRCodeSponsor(),
-            const _AuthorUrlSponsor(),
-            const _XdnmbUrlSponsor(),
-            const _AppSource(),
-            const _AppLicense(),
-            const _AppChangelog(),
-            _AppVersion(),
-          ],
+        body: ResponsivePageBody(
+          child: ListView(
+            children: [
+              const ListTile(title: Text('饼干'), onTap: AppRoutes.toUser),
+              const ListTile(title: Text('黑名单'), onTap: AppRoutes.toBlacklist),
+              const ListTile(
+                  title: Text('基本设置'), onTap: AppRoutes.toBasicSettings),
+              const ListTile(title: Text('界面设置'), onTap: AppRoutes.toUISettings),
+              const ListTile(
+                  title: Text('高级设置'), onTap: AppRoutes.toAdvancedSettings),
+              const _DarkMode(),
+              const ListTile(title: Text('应用数据备份与恢复'), onTap: AppRoutes.toBackup),
+              const _Feedback(),
+              const ListTile(title: Text('客户端作者'), subtitle: Text('Orzogc')),
+              const _AuthorQRCodeSponsor(),
+              const _AuthorUrlSponsor(),
+              const _XdnmbUrlSponsor(),
+              const _AppSource(),
+              const _AppLicense(),
+              const _AppChangelog(),
+              _AppVersion(),
+            ],
+          ),
         ),
       );
 }

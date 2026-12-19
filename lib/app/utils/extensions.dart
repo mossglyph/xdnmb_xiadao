@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -13,6 +12,9 @@ import 'image.dart';
 import 'regex.dart';
 
 const int int32Max = 4294967295;
+
+/// 2^32 (4294967296)，用于替代在 JS (dart2js) 下会截断为 32 位的 `<< 32` / `>>> 32` 位运算
+const int twoPow32 = 0x100000000;
 
 const int imageHashLength = 20;
 
@@ -50,24 +52,24 @@ extension IntExtension on int {
   /// “>>No.xxx”形式
   String toPostReference() => '>>${toPostNumber()}';
 
-  int postIdToPostIndex(int page) => (page << 32) | this;
+  int postIdToPostIndex(int page) => page * twoPow32 + this;
 
-  int get pageFromPostIndex => this >>> 32;
+  int get pageFromPostIndex => this ~/ twoPow32;
 
-  int get postIdFromPostIndex => this & int32Max;
+  int get postIdFromPostIndex => this % twoPow32;
 
   int get postMaxPage => this > 0 ? (this / 19).ceil() : 1;
 
-  bool get isNormalPost => (this >>> 32) == _normalPostIdPrefix;
+  bool get isNormalPost => (this ~/ twoPow32) == _normalPostIdPrefix;
 
-  bool get isPostHistory => (this >>> 32) == PostData.taggedPostIdPrefix;
+  bool get isPostHistory => (this ~/ twoPow32) == PostData.taggedPostIdPrefix;
 
-  bool get isReplyHistory => (this >>> 32) == ReplyData.taggedPostIdPrefix;
+  bool get isReplyHistory => (this ~/ twoPow32) == ReplyData.taggedPostIdPrefix;
 
   int? get postId => isNormalPost ? this : null;
 
   int? get historyId =>
-      (isPostHistory || isReplyHistory) ? this & int32Max : null;
+      (isPostHistory || isReplyHistory) ? this % twoPow32 : null;
 }
 
 extension IntNullExtension on int? {
@@ -212,12 +214,4 @@ extension TextStyleNullExtension on TextStyle? {
   /// 主要是在富文本中使用
   StrutStyle? get sameHeightStrutStyle =>
       this?.height != null ? StrutStyle(height: this!.height) : null;
-}
-
-extension FileExtension on FileSystemEntity {
-  Future<void> deleteIfExist() async {
-    if (await exists()) {
-      await delete(recursive: true);
-    }
-  }
 }

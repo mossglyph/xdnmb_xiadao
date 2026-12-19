@@ -6,6 +6,7 @@ import '../data/models/forum.dart';
 import '../data/services/blacklist.dart';
 import '../data/services/forum.dart';
 import '../utils/extensions.dart';
+import '../utils/responsive.dart';
 import '../utils/text.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
@@ -362,11 +363,13 @@ class _BlacklistViewState extends State<BlacklistView> {
               tabs: const [Tab(text: '版块'), Tab(text: '串号'), Tab(text: '饼干')],
             ),
           ),
-          body: PageView.builder(
-            controller: _pageController,
-            itemCount: 3,
-            itemBuilder: (context, index) =>
-                _Body(index: index, refresh: _refresh),
+          body: ResponsivePageBody(
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: 3,
+              itemBuilder: (context, index) =>
+                  _Body(index: index, refresh: _refresh),
+            ),
           ),
         ),
       );

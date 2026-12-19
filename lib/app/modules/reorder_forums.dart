@@ -8,6 +8,7 @@ import '../data/services/xdnmb_client.dart';
 import '../modules/post_list.dart';
 import '../utils/exception.dart';
 import '../utils/extensions.dart';
+import '../utils/responsive.dart';
 import '../utils/text.dart';
 import '../utils/toast.dart';
 import '../widgets/dialog.dart';
@@ -244,6 +245,6 @@ class ReorderForumsView extends StatelessWidget {
                 icon: const Icon(Icons.add)),
           ],
         ),
-        body: _Forums(key: _forumListKey),
+        body: ResponsivePageBody(child: _Forums(key: _forumListKey)),
       );
 }

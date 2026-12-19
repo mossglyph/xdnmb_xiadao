@@ -1,4 +1,5 @@
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -6,6 +7,7 @@ import '../data/services/image.dart';
 import '../data/services/settings.dart';
 import '../routes/routes.dart';
 import '../utils/image.dart';
+import '../utils/responsive.dart';
 import '../utils/toast.dart';
 import '../widgets/dialog.dart';
 import '../widgets/listenable.dart';
@@ -89,7 +91,7 @@ class _ClearImageCache extends StatelessWidget {
   Widget build(BuildContext context) => ListTile(
         title: const Text('清除图片缓存'),
         onTap: () async {
-          await XdnmbImageCacheManager().emptyCache();
+          await clearXdnmbImageCache();
           showToast('清除图片缓存成功');
         },
       );
@@ -326,27 +328,30 @@ class AdvancedSettingsView extends StatelessWidget {
         appBar: AppBar(
           title: const Text('高级设置'),
         ),
-        body: ListView(
-          children: [
-            const ListTile(
-                title: Text('网络设置'), onTap: AppRoutes.toNetworkSettings),
-            if (!(GetPlatform.isIOS || GetPlatform.isMacOS) &&
-                ImageService.to.hasStoragePermission)
-              const _SaveImagePath(),
-            const _CacheImageCount(),
-            const _ClearImageCache(),
-            if (GetPlatform.isMobile || GetPlatform.isMacOS)
-              const _FollowPlatformBrightness(),
-            const _AddBlueIslandEmoticons(),
-            const _RestoreForumPage(),
-            const _AddDeleteFeedInThread(),
-            const _LongPressButtonToOpenNewTab(),
-            const _MaxPagesEachTab(),
-            const _ImageDisposeDistance(),
-            const _FixedImageDisposeRatio(),
-            const _FixMissingFont(),
-            const _ShowGuide(),
-          ],
+        body: ResponsivePageBody(
+          child: ListView(
+            children: [
+              const ListTile(
+                  title: Text('网络设置'), onTap: AppRoutes.toNetworkSettings),
+              if (!kIsWeb &&
+                  !(GetPlatform.isIOS || GetPlatform.isMacOS) &&
+                  ImageService.to.hasStoragePermission)
+                const _SaveImagePath(),
+              if (!kIsWeb) const _CacheImageCount(),
+              const _ClearImageCache(),
+              if (GetPlatform.isMobile || GetPlatform.isMacOS)
+                const _FollowPlatformBrightness(),
+              const _AddBlueIslandEmoticons(),
+              const _RestoreForumPage(),
+              const _AddDeleteFeedInThread(),
+              const _LongPressButtonToOpenNewTab(),
+              const _MaxPagesEachTab(),
+              const _ImageDisposeDistance(),
+              const _FixedImageDisposeRatio(),
+              const _FixMissingFont(),
+              const _ShowGuide(),
+            ],
+          ),
         ),
       );
 }

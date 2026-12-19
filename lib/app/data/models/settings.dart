@@ -100,4 +100,19 @@ abstract class Settings {
   static const String postContentLineHeight = 'postContentLineHeight';
 
   static const String postContentLetterSpacing = 'postContentLetterSpacing';
+
+  static const String webProxyUrl = 'webProxyUrl';
+
+  static const String proxyImages = 'proxyImages';
+
+  /// 0: 主从分栏模式（左列表 + 右串详情），1: 多列瀑布流模式
+  static const String wideLayoutMode = 'wideLayoutMode';
+
+  static const String splitPaneRatio = 'splitPaneRatio';
+
+  static const String wideSidebarExpanded = 'wideSidebarExpanded';
+
+  static const String showWideTabBar = 'showWideTabBar';
+
+  static const String waterfallMaxCardWidth = 'waterfallMaxCardWidth';
 }

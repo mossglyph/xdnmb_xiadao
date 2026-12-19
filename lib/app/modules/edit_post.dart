@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../data/models/controller.dart';
+import '../utils/responsive.dart';
 import '../widgets/edit_post.dart';
 
 class EditPostController extends GetxController {
@@ -79,7 +80,10 @@ class EditPostView extends GetView<EditPostController> {
           appBar: AppBar(
             title: Text(controller.postListType.isForumType ? '发表新串' : '回串'),
           ),
-          body: EditPost.fromController(controller: controller),
+          body: ResponsivePageBody(
+            maxWidth: AppResponsive.threadMaxReadingWidth,
+            child: EditPost.fromController(controller: controller),
+          ),
         ),
       );
 }
