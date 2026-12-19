@@ -162,6 +162,40 @@ class BiListView<T> extends StatefulWidget {
 
   @override
   State<BiListView<T>> createState() => _BiListViewState<T>();
+
+  /// 构建分页列表/多列瀑布流 Sliver。
+  /// 注意：`key` 必须挂载在最外层直接作为 [Viewport.slivers] 子节点的 [SliverPadding] 上，
+  /// 否则当 `horizontalMargin > 0` 时 [Viewport.center] 无法匹配直接子 Sliver，会导致空白不渲染。
+  @visibleForTesting
+  static Widget buildPagedSliver<T>({
+    Key? key,
+    required PagingController<int, T> pagingController,
+    required PagedChildBuilderDelegate<T> builderDelegate,
+    required int columns,
+    required double horizontalMargin,
+  }) {
+    final Widget sliver = columns > 1
+        ? PagedSliverMasonryGrid<int, T>.count(
+            pagingController: pagingController,
+            builderDelegate: builderDelegate,
+            crossAxisCount: columns,
+            crossAxisSpacing: 14.0,
+            mainAxisSpacing: 4.0,
+            showNewPageProgressIndicatorAsGridChild: false,
+            showNewPageErrorIndicatorAsGridChild: false,
+            showNoMoreItemsIndicatorAsGridChild: false,
+          )
+        : PagedSliverList<int, T>(
+            pagingController: pagingController,
+            builderDelegate: builderDelegate,
+          );
+
+    return SliverPadding(
+      key: key,
+      padding: EdgeInsets.symmetric(horizontal: horizontalMargin),
+      sliver: sliver,
+    );
+  }
 }
 
 class _BiListViewState<T> extends State<BiListView<T>>
@@ -537,40 +571,6 @@ class _BiListViewState<T> extends State<BiListView<T>>
     super.dispose();
   }
 
-  Widget _buildPagedSliver({
-    Key? key,
-    required PagingController<int, T> pagingController,
-    required PagedChildBuilderDelegate<T> builderDelegate,
-    required int columns,
-    required double horizontalMargin,
-  }) {
-    final Widget sliver = columns > 1
-        ? PagedSliverMasonryGrid<int, T>.count(
-            key: key,
-            pagingController: pagingController,
-            builderDelegate: builderDelegate,
-            crossAxisCount: columns,
-            crossAxisSpacing: 14.0,
-            mainAxisSpacing: 4.0,
-            showNewPageProgressIndicatorAsGridChild: false,
-            showNewPageErrorIndicatorAsGridChild: false,
-            showNoMoreItemsIndicatorAsGridChild: false,
-          )
-        : PagedSliverList<int, T>(
-            key: key,
-            pagingController: pagingController,
-            builderDelegate: builderDelegate,
-          );
-
-    if (horizontalMargin > 0.0) {
-      return SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: horizontalMargin),
-        sliver: sliver,
-      );
-    }
-    return sliver;
-  }
-
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -657,7 +657,7 @@ class _BiListViewState<T> extends State<BiListView<T>>
                 slivers: [
                   const SliverToBoxAdapter(child: _BiListViewHeader()),
                   if (_initialPage > 1)
-                    _buildPagedSliver(
+                    BiListView.buildPagedSliver<T>(
                       key: _upKey,
                       pagingController: _pagingUpController!,
                       columns: columns,
@@ -678,7 +678,7 @@ class _BiListViewState<T> extends State<BiListView<T>>
                             const SizedBox.shrink(),
                       ),
                     ),
-                  _buildPagedSliver(
+                  BiListView.buildPagedSliver<T>(
                     key: _downKey,
                     pagingController: _pagingDownController!,
                     columns: columns,

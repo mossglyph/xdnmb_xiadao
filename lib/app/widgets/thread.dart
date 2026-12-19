@@ -889,8 +889,12 @@ class _ThreadBodyState extends State<ThreadBody> {
     super.didUpdateWidget(oldWidget);
 
     if (widget.controller != oldWidget.controller) {
-      oldWidget.controller._loadMore = null;
-      oldWidget.controller.scrollController = null;
+      if (oldWidget.controller._loadMore == _biListViewController.loadMore) {
+        oldWidget.controller._loadMore = null;
+      }
+      if (oldWidget.controller.scrollController == _anchorController) {
+        oldWidget.controller.scrollController = null;
+      }
       oldWidget.controller.removeListener(_cancelJump);
 
       _anchorController.dispose();
@@ -908,8 +912,12 @@ class _ThreadBodyState extends State<ThreadBody> {
 
   @override
   void dispose() {
-    _controller._loadMore = null;
-    _controller.scrollController = null;
+    if (_controller._loadMore == _biListViewController.loadMore) {
+      _controller._loadMore = null;
+    }
+    if (_controller.scrollController == _anchorController) {
+      _controller.scrollController = null;
+    }
 
     _isToJump.value = false;
     _anchorController.dispose();

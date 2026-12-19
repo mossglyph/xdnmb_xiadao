@@ -1,9 +1,12 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:nmbxd/app/data/models/post.dart';
 import 'package:nmbxd/app/data/models/reply.dart';
 import 'package:nmbxd/app/data/models/tagged_post.dart';
 import 'package:nmbxd/app/utils/extensions.dart';
 import 'package:nmbxd/app/utils/responsive.dart';
+import 'package:nmbxd/app/widgets/bilistview.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
 void main() {
@@ -119,6 +122,51 @@ void main() {
         AppResponsive.waterfallColumns(availableWidth: 1680, maxCardWidth: 260),
         4,
       );
+    });
+
+    testWidgets(
+        'BiListView.buildPagedSliver preserves Viewport center key with horizontalMargin > 0',
+        (tester) async {
+      final downKey = UniqueKey();
+      final pagingController = PagingController<int, String>(firstPageKey: 1)
+        ..appendLastPage(['瀑布流卡片 A', '瀑布流卡片 B', '瀑布流卡片 C']);
+      addTearDown(pagingController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 1680,
+              height: 900,
+              child: Scrollable(
+                viewportBuilder: (context, position) => Viewport(
+                  offset: position,
+                  center: downKey,
+                  slivers: [
+                    const SliverToBoxAdapter(child: SizedBox.shrink()),
+                    BiListView.buildPagedSliver<String>(
+                      key: downKey,
+                      pagingController: pagingController,
+                      columns: 2,
+                      horizontalMargin: 290.0,
+                      builderDelegate: PagedChildBuilderDelegate<String>(
+                        itemBuilder: (context, item, index) =>
+                            Card(child: Text(item)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('瀑布流卡片 A'), findsOneWidget);
+      expect(find.text('瀑布流卡片 B'), findsOneWidget);
+      expect(find.text('瀑布流卡片 C'), findsOneWidget);
     });
   });
 }
