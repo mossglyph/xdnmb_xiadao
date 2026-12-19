@@ -1069,7 +1069,7 @@ class _HistoryBodyState extends State<HistoryBody> {
         ),
         headerHeight: () => _controller._headerHeight.value,
         header: _HistoryHeader(_controller),
-        postList: SwipeablePageView(
+        postList: PageView.builder(
           controller: _pageController,
           itemCount: _historyPageCount,
           itemBuilder: (context, index) {

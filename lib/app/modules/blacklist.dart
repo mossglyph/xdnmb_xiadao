@@ -362,7 +362,7 @@ class _BlacklistViewState extends State<BlacklistView> {
               tabs: const [Tab(text: '版块'), Tab(text: '串号'), Tab(text: '饼干')],
             ),
           ),
-          body: SwipeablePageView(
+          body: PageView.builder(
             controller: _pageController,
             itemCount: 3,
             itemBuilder: (context, index) =>

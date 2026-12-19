@@ -77,19 +77,11 @@ class SettingsService extends GetxService {
 
   final RxBool isDarkModeRx = false.obs;
 
-  late final RxBool _useDrawerAndEndDrawer;
-
-  late final RxBool _showBottomBar;
-
-  late final RxBool _autoHideBottomBar;
-
   late final RxInt _endDrawerContent;
 
   late final RxBool _autoHideAppBar;
 
   late final RxDouble _drawerEdgeDragWidthRatio;
-
-  late final RxBool _compactTabAndForumList;
 
   late final RxInt _showLatestPostTimeInFeed;
 
@@ -309,148 +301,31 @@ class SettingsService extends GetxService {
   bool get rawShowGuide =>
       _settingsBox.get(Settings.showGuide, defaultValue: true);
 
-  bool get showGuide =>
-      rawShowGuide ||
-      showDrawerAndEndDrawerGuide ||
-      showBottomBarGuide ||
-      showOnlyEndDrawerGuide;
+  bool get showGuide => rawShowGuide || showDrawerAndEndDrawerGuide;
 
   set showGuide(bool showGuide) =>
       _settingsBox.put(Settings.showGuide, showGuide);
 
-  bool get showDrawerAndEndDrawerGuide =>
-      useDrawerAndEndDrawer &&
-      _settingsBox.get(Settings.showDrawerAndEndDrawerGuide,
-          defaultValue: true);
+  bool get showDrawerAndEndDrawerGuide => _settingsBox
+      .get(Settings.showDrawerAndEndDrawerGuide, defaultValue: true);
 
   set showDrawerAndEndDrawerGuide(bool showDrawerAndEndDrawerGuide) =>
       _settingsBox.put(
           Settings.showDrawerAndEndDrawerGuide, showDrawerAndEndDrawerGuide);
 
-  bool get showOnlyEndDrawerGuide =>
-      !useDrawerAndEndDrawer &&
-      endDrawerSetting > 0 &&
-      _settingsBox.get(Settings.showOnlyEndDrawerGuide, defaultValue: true);
+  /// 1 是版块侧边栏，2 是标签页侧边栏
+  int get endDrawerSetting =>
+      (_settingsBox.get(Settings.endDrawerContent, defaultValue: 1) as int)
+          .clamp(1, 2);
 
-  set showOnlyEndDrawerGuide(bool showOnlyEndDrawerGuide) =>
-      _settingsBox.put(Settings.showOnlyEndDrawerGuide, showOnlyEndDrawerGuide);
-
-  bool get showBottomBarGuide =>
-      bottomBarSetting != 2 &&
-      endDrawerSetting == 0 &&
-      _settingsBox.get(Settings.showBottomBarGuide, defaultValue: true);
-
-  set showBottomBarGuide(bool showBottomBarGuide) =>
-      _settingsBox.put(Settings.showBottomBarGuide, showBottomBarGuide);
-
-  bool get useDrawerAndEndDrawer => !GetPlatform.isIOS
-      ? _settingsBox.get(Settings.useDrawerAndEndDrawer, defaultValue: false)
-      : false;
-
-  set useDrawerAndEndDrawer(bool useDrawerAndEndDrawer) {
-    if (!GetPlatform.isIOS) {
-      _settingsBox.put(Settings.useDrawerAndEndDrawer, useDrawerAndEndDrawer);
-      _useDrawerAndEndDrawer.value = useDrawerAndEndDrawer;
-    }
-  }
-
-  bool get useDrawerAndEndDrawerRx => _useDrawerAndEndDrawer.value;
-
-  bool get isSwipeablePageRx => !useDrawerAndEndDrawerRx;
-
-  bool get showBottomBar =>
-      _settingsBox.get(Settings.showBottomBar, defaultValue: true);
-
-  set showBottomBar(bool showBottomBar) {
-    _settingsBox.put(Settings.showBottomBar, showBottomBar);
-    _showBottomBar.value = showBottomBar;
-  }
-
-  bool get showBottomBarRx => _showBottomBar.value;
-
-  bool get autoHideBottomBar =>
-      _settingsBox.get(Settings.autoHideBottomBar, defaultValue: true);
-
-  set autoHideBottomBar(bool autoHideBottomBar) {
-    _settingsBox.put(Settings.autoHideBottomBar, autoHideBottomBar);
-    _autoHideBottomBar.value = autoHideBottomBar;
-  }
-
-  bool get autoHideBottomBarRx => _autoHideBottomBar.value;
-
-  /// 0 是向下滑动时隐藏底边栏，1 是始终显示底边栏，2 是不显示底边栏
-  int get bottomBarSetting => !useDrawerAndEndDrawer
-      ? (showBottomBar ? (autoHideBottomBar ? 0 : 1) : 2)
-      : 2;
-
-  set bottomBarSetting(int bottomBarSetting) {
-    if (!useDrawerAndEndDrawer) {
-      switch (bottomBarSetting.clamp(0, 2)) {
-        case 0:
-          showBottomBar = true;
-          autoHideBottomBar = true;
-          break;
-        case 1:
-          showBottomBar = true;
-          autoHideBottomBar = false;
-          break;
-        case 2:
-          showBottomBar = false;
-          autoHideBottomBar = false;
-          break;
-      }
-    }
-  }
-
-  /// 0 是向下滑动时隐藏底边栏，1 是始终显示底边栏，2 是不显示底边栏
-  int get bottomBarSettingRx => !useDrawerAndEndDrawerRx
-      ? (showBottomBarRx ? (autoHideBottomBarRx ? 0 : 1) : 2)
-      : 2;
-
-  bool get hasBottomBar => bottomBarSetting < 2;
-
-  bool get hasBottomBarRx => bottomBarSettingRx < 2;
-
-  bool get bottomBarHasTabOrForumListButtonRx =>
-      hasBottomBarRx && endDrawerSettingRx < 3;
-
-  bool get bottomBarHasSingleTabOrForumListButtonRx =>
-      hasBottomBarRx && (endDrawerSettingRx == 1 || endDrawerSettingRx == 2);
-
-  /// 0 是不用侧边栏，1 是版块侧边栏，2 是标签页侧边栏，3 是版块/标签页侧边栏
-  int get endDrawerContent =>
-      (_settingsBox.get(Settings.endDrawerContent, defaultValue: 0) as int)
-          .clamp(0, 3);
-
-  set endDrawerContent(int endDrawerContent) {
-    final value = endDrawerContent.clamp(0, 3);
+  set endDrawerSetting(int endDrawerSetting) {
+    final value = endDrawerSetting.clamp(1, 2);
     _settingsBox.put(Settings.endDrawerContent, value);
     _endDrawerContent.value = value;
   }
 
-  /// 0 是不用侧边栏，1 是版块侧边栏，2 是标签页侧边栏，3 是版块/标签页侧边栏
-  int get endDrawerSetting => useDrawerAndEndDrawer
-      ? endDrawerContent.clamp(1, 2)
-      : (bottomBarSetting < 2 ? endDrawerContent : 3);
-
-  set endDrawerSetting(int endDrawerSetting) =>
-      endDrawerContent = useDrawerAndEndDrawer
-          ? endDrawerSetting.clamp(1, 2)
-          : (bottomBarSetting < 2 ? endDrawerSetting : 3);
-
-  /// 0 是不用侧边栏，1 是版块侧边栏，2 是标签页侧边栏，3 是标签页/版块侧边栏
-  int get endDrawerSettingRx => useDrawerAndEndDrawerRx
-      ? _endDrawerContent.value.clamp(1, 2)
-      : (bottomBarSettingRx < 2 ? _endDrawerContent.value.clamp(0, 3) : 3);
-
-  bool get endDrawerHasOnlyTabAndForumList =>
-      !useDrawerAndEndDrawer && bottomBarSetting == 2;
-
-  bool get hasDrawerRx => useDrawerAndEndDrawerRx;
-
-  bool get hasEndDrawerRx => endDrawerSettingRx > 0;
-
-  bool get hasDrawerOrEndDrawerRx => hasDrawerRx || hasEndDrawerRx;
+  /// 1 是版块侧边栏，2 是标签页侧边栏
+  int get endDrawerSettingRx => _endDrawerContent.value;
 
   bool get autoHideAppBar =>
       _settingsBox.get(Settings.autoHideAppBar, defaultValue: false);
@@ -475,31 +350,25 @@ class SettingsService extends GetxService {
       _settingsBox.put(Settings.autoHideFloatingButton, autoHideFloatingButton);
 
   /// 0 是始终显示悬浮球，1 是隐藏悬浮球，2 是向下滑动时隐藏悬浮球
-  int get floatingButtonSetting => !hasBottomBar
-      ? (hideFloatingButton ? 1 : (autoHideFloatingButton ? 2 : 0))
-      : 1;
+  int get floatingButtonSetting =>
+      hideFloatingButton ? 1 : (autoHideFloatingButton ? 2 : 0);
 
   set floatingButtonSetting(int floatingButtonSetting) {
-    if (!hasBottomBar) {
-      switch (floatingButtonSetting.clamp(0, 2)) {
-        case 0:
-          hideFloatingButton = false;
-          autoHideFloatingButton = false;
-          break;
-        case 1:
-          hideFloatingButton = true;
-          autoHideFloatingButton = false;
-          break;
-        case 2:
-          hideFloatingButton = false;
-          autoHideFloatingButton = true;
-          break;
-      }
+    switch (floatingButtonSetting.clamp(0, 2)) {
+      case 0:
+        hideFloatingButton = false;
+        autoHideFloatingButton = false;
+        break;
+      case 1:
+        hideFloatingButton = true;
+        autoHideFloatingButton = false;
+        break;
+      case 2:
+        hideFloatingButton = false;
+        autoHideFloatingButton = true;
+        break;
     }
   }
-
-  /// 不包含设置里隐藏悬浮球的情况
-  bool get hasFloatingButton => !hasBottomBar;
 
   double get drawerEdgeDragWidthRatio =>
       (_settingsBox.get(Settings.drawerEdgeDragWidthRatio, defaultValue: 0.25)
@@ -515,22 +384,6 @@ class SettingsService extends GetxService {
 
   double get drawerEdgeDragWidthRatioRx => _drawerEdgeDragWidthRatio.value;
 
-  double get swipeablePageDragWidthRatio =>
-      (_settingsBox.get(Settings.swipeablePageDragWidthRatio,
-              defaultValue: 0.25) as double)
-          .clamp(0.0, 1.0);
-
-  set swipeablePageDragWidthRatio(double ratio) => _settingsBox.put(
-      Settings.swipeablePageDragWidthRatio, ratio.clamp(0.0, 1.0));
-
-  bool get compactTabAndForumList =>
-      _settingsBox.get(Settings.compactTabAndForumList, defaultValue: false);
-
-  set compactTabAndForumList(bool isCompact) {
-    _settingsBox.put(Settings.compactTabAndForumList, isCompact);
-    _compactTabAndForumList.value = isCompact;
-  }
-
   bool get transparentSystemNavigationBar =>
       isAllowTransparentSystemNavigationBar
           ? _settingsBox.get(Settings.transparentSystemNavigationBar,
@@ -540,8 +393,6 @@ class SettingsService extends GetxService {
   set transparentSystemNavigationBar(bool transparentSystemNavigationBar) =>
       _settingsBox.put(Settings.transparentSystemNavigationBar,
           transparentSystemNavigationBar);
-
-  bool get compactTabAndForumListRx => _compactTabAndForumList.value;
 
   bool get showPoCookieTag =>
       _settingsBox.get(Settings.showPoCookieTag, defaultValue: false);
@@ -726,10 +577,6 @@ class SettingsService extends GetxService {
 
   late final ValueListenable<Box> showGuideListenable;
 
-  late final ValueListenable<Box> useDrawerAndEndDrawerListenable;
-
-  late final ValueListenable<Box> bottomBarSettingListenable;
-
   late final ValueListenable<Box> endDrawerSettingListenable;
 
   late final ValueListenable<Box> autoHideAppBarListenable;
@@ -737,10 +584,6 @@ class SettingsService extends GetxService {
   late final ValueListenable<Box> floatingButtonSettingListenable;
 
   late final ValueListenable<Box> drawerEdgeDragWidthRatioListenable;
-
-  late final ValueListenable<Box> swipeablePageDragWidthRatioListenable;
-
-  late final ValueListenable<Box> compactTabAndForumListListenable;
 
   late final ValueListenable<Box> transparentSystemNavigationBarListListenable;
 
@@ -777,16 +620,6 @@ class SettingsService extends GetxService {
     // 是否修复字体
     isFixMissingFont =
         box.get(Settings.fixMissingFont, defaultValue: GetPlatform.isIOS);
-
-    // 兼容旧版本
-    if (!GetPlatform.isIOS &&
-        !box.containsKey(Settings.useDrawerAndEndDrawer)) {
-      if (box.get(Settings.showBottomBar, defaultValue: true)) {
-        await box.put(Settings.useDrawerAndEndDrawer, false);
-      } else {
-        await box.put(Settings.useDrawerAndEndDrawer, true);
-      }
-    }
   }
 
   Future<void> _updateTransparentSystemNavigationBar() async {
@@ -937,46 +770,16 @@ class SettingsService extends GetxService {
     fixMissingFontListenable =
         _settingsBox.listenable(keys: [Settings.fixMissingFont]);
     showGuideListenable = _settingsBox.listenable(keys: [Settings.showGuide]);
-    useDrawerAndEndDrawerListenable =
-        _settingsBox.listenable(keys: [Settings.useDrawerAndEndDrawer]);
-    bottomBarSettingListenable = _settingsBox.listenable(keys: [
-      Settings.useDrawerAndEndDrawer,
-      Settings.showBottomBar,
-      Settings.autoHideBottomBar,
-    ]);
-    endDrawerSettingListenable = _settingsBox.listenable(keys: [
-      Settings.useDrawerAndEndDrawer,
-      Settings.showBottomBar,
-      Settings.autoHideBottomBar,
-      Settings.endDrawerContent,
-    ]);
+    endDrawerSettingListenable =
+        _settingsBox.listenable(keys: [Settings.endDrawerContent]);
     autoHideAppBarListenable =
         _settingsBox.listenable(keys: [Settings.autoHideAppBar]);
     floatingButtonSettingListenable = _settingsBox.listenable(keys: [
-      Settings.useDrawerAndEndDrawer,
-      Settings.showBottomBar,
-      Settings.autoHideBottomBar,
       Settings.hideFloatingButton,
       Settings.autoHideFloatingButton,
     ]);
-    drawerEdgeDragWidthRatioListenable = _settingsBox.listenable(keys: [
-      Settings.useDrawerAndEndDrawer,
-      Settings.showBottomBar,
-      Settings.autoHideBottomBar,
-      Settings.endDrawerContent,
-      Settings.drawerEdgeDragWidthRatio,
-    ]);
-    swipeablePageDragWidthRatioListenable = _settingsBox.listenable(keys: [
-      Settings.useDrawerAndEndDrawer,
-      Settings.swipeablePageDragWidthRatio,
-    ]);
-    compactTabAndForumListListenable = _settingsBox.listenable(keys: [
-      Settings.useDrawerAndEndDrawer,
-      Settings.showBottomBar,
-      Settings.autoHideBottomBar,
-      Settings.endDrawerContent,
-      Settings.compactTabAndForumList,
-    ]);
+    drawerEdgeDragWidthRatioListenable =
+        _settingsBox.listenable(keys: [Settings.drawerEdgeDragWidthRatio]);
     transparentSystemNavigationBarListListenable = _settingsBox
         .listenable(keys: [Settings.transparentSystemNavigationBar]);
     showPoCookieTagListenable =
@@ -992,13 +795,9 @@ class SettingsService extends GetxService {
     showLatestPostTimeInFeedListenable = _settingsBox.listenable(
         keys: [Settings.useHtmlFeed, Settings.showLatestPostTimeInFeed]);
 
-    _useDrawerAndEndDrawer = useDrawerAndEndDrawer.obs;
-    _showBottomBar = showBottomBar.obs;
-    _autoHideBottomBar = autoHideBottomBar.obs;
-    _endDrawerContent = endDrawerContent.obs;
+    _endDrawerContent = endDrawerSetting.obs;
     _autoHideAppBar = autoHideAppBar.obs;
     _drawerEdgeDragWidthRatio = drawerEdgeDragWidthRatio.obs;
-    _compactTabAndForumList = compactTabAndForumList.obs;
     _showLatestPostTimeInFeed = showLatestPostTimeInFeed.obs;
     shouldShowGuide = showGuide;
     isShowGuide = shouldShowGuide;
@@ -1109,16 +908,11 @@ class SettingsRestoreData extends RestoreData {
     Settings.maxPagesEachTab,
     Settings.imageDisposeDistance,
     Settings.fixedImageDisposeRatio,
-    if (!GetPlatform.isIOS) Settings.useDrawerAndEndDrawer,
-    Settings.showBottomBar,
-    Settings.autoHideBottomBar,
     Settings.endDrawerContent,
     Settings.autoHideAppBar,
     Settings.hideFloatingButton,
     Settings.autoHideFloatingButton,
     Settings.drawerEdgeDragWidthRatio,
-    Settings.swipeablePageDragWidthRatio,
-    Settings.compactTabAndForumList,
     if (SettingsService.isAllowTransparentSystemNavigationBar)
       Settings.transparentSystemNavigationBar,
     Settings.showPoCookieTag,

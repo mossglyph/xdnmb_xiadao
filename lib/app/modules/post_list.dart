@@ -27,22 +27,17 @@ import '../routes/routes.dart';
 import '../utils/extensions.dart';
 import '../utils/image.dart';
 import '../utils/navigation.dart';
-import '../utils/padding.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
-import '../widgets/buttons.dart';
 import '../widgets/drawer.dart';
 import '../widgets/edit_post.dart';
 import '../widgets/feed.dart';
 import '../widgets/forum.dart';
-import '../widgets/forum_list.dart';
 import '../widgets/guide.dart';
 import '../widgets/history.dart';
 import '../widgets/listenable.dart';
 import '../widgets/page.dart';
-import '../widgets/page_view.dart';
 import '../widgets/scroll.dart';
-import '../widgets/tab_list.dart';
 import '../widgets/tagged.dart';
 import '../widgets/thread.dart';
 
@@ -267,9 +262,6 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   static const double defaultElevation = 4.0;
 
-  static BottomSheetController get _tabAndForumListController =>
-      BottomSheetController._tabAndForumListController;
-
   const PostListAppBar({super.key});
 
   @override
@@ -288,17 +280,7 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
         final Widget menuButton = IconButton(
             tooltip: '菜单',
             icon: const Icon(Icons.menu),
-            onPressed: () {
-              if (settings.hasDrawerRx) {
-                Scaffold.of(context).openDrawer();
-              } else if (settings.bottomBarHasTabOrForumListButtonRx) {
-                if (!_tabAndForumListController.isShownRx) {
-                  _tabAndForumListController.show();
-                }
-              } else if (settings.hasEndDrawerRx) {
-                Scaffold.of(context).openEndDrawer();
-              }
-            });
+            onPressed: () => Scaffold.of(context).openDrawer());
 
         late final Widget title;
         switch (controller.postListType) {
@@ -332,17 +314,10 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
         return Obx(() {
           final Widget appBar = GestureDetector(
             onTap: () {
-              if (!_tabAndForumListController.isShownRx) {
-                if (controller.isThreadType) {
-                  controller.refresh();
-                } else {
-                  controller.refreshPage();
-                }
-              }
-            },
-            onDoubleTap: () {
-              if (settings.bottomBarHasTabOrForumListButtonRx) {
-                _tabAndForumListController.toggle();
+              if (controller.isThreadType) {
+                controller.refresh();
+              } else {
+                controller.refreshPage();
               }
             },
             child: AppBar(
@@ -352,49 +327,40 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
                       controller.isHistory)
                   ? 0.0
                   : null,
-              leading: !_tabAndForumListController.isShownRx
-                  ? (stacks.controllersCount() > 1
-                      ? const BackButton(onPressed: postListPop)
-                      : AppBarMenuGuide(menuButton))
-                  : IconButton(
-                      icon: const Icon(Icons.close),
-                      onPressed: _tabAndForumListController.isShownRx
-                          ? _tabAndForumListController.close
-                          : null),
+              leading: stacks.controllersCount() > 1
+                  ? const BackButton(onPressed: postListPop)
+                  : AppBarMenuGuide(menuButton),
               title: AppBarTitleGuide(title),
-              actions: !_tabAndForumListController.isShownRx
-                  ? [
-                      if (controller.isThreadType ||
-                          controller.isForumType ||
-                          (controller.isFeed &&
-                              (controller as FeedController).isFeedPage))
-                        AppBarPageButtonGuide(
-                            PageButton(controller: controller)),
-                      if (controller.isThreadType)
-                        ListenBuilder(
-                          listenable: controller,
-                          builder: (context, child) => AppBarPopupMenuGuide(
-                            ThreadAppBarPopupMenuButton(
-                              controller as ThreadTypeController,
-                            ),
-                          ),
-                        ),
-                      if (controller.isForumType)
-                        AppBarPopupMenuGuide(ForumAppBarPopupMenuButton(
-                          controller as ForumTypeController,
-                        )),
-                      if (controller.isHistory)
-                        AppBarPopupMenuGuide(HistoryAppBarPopupMenuButton(
-                          controller as HistoryController,
-                        )),
-                      if (controller.isTaggedPostList)
-                        AppBarPopupMenuGuide(
-                          TaggedPostListAppBarPopupMenuButton(
-                            controller as TaggedPostListController,
-                          ),
-                        ),
-                    ]
-                  : const [SizedBox.shrink()],
+              actions: [
+                if (controller.isThreadType ||
+                    controller.isForumType ||
+                    (controller.isFeed &&
+                        (controller as FeedController).isFeedPage))
+                  AppBarPageButtonGuide(PageButton(controller: controller)),
+                if (controller.isThreadType)
+                  ListenBuilder(
+                    listenable: controller,
+                    builder: (context, child) => AppBarPopupMenuGuide(
+                      ThreadAppBarPopupMenuButton(
+                        controller as ThreadTypeController,
+                      ),
+                    ),
+                  ),
+                if (controller.isForumType)
+                  AppBarPopupMenuGuide(ForumAppBarPopupMenuButton(
+                    controller as ForumTypeController,
+                  )),
+                if (controller.isHistory)
+                  AppBarPopupMenuGuide(HistoryAppBarPopupMenuButton(
+                    controller as HistoryController,
+                  )),
+                if (controller.isTaggedPostList)
+                  AppBarPopupMenuGuide(
+                    TaggedPostListAppBarPopupMenuButton(
+                      controller as TaggedPostListController,
+                    ),
+                  ),
+              ],
             ),
           );
 
@@ -662,7 +628,7 @@ class _PostListPage<T> extends Page<T> {
   }
 
   @override
-  Route<T> createRoute(BuildContext context) => AppSwipeablePageRoute(
+  Route<T> createRoute(BuildContext context) => AppPageRoute(
         settings: this,
         maintainState: false,
         builder: (context) => _buildWidget(),
@@ -761,7 +727,6 @@ class PostListPageState extends State<PostListPage> {
   @override
   Widget build(BuildContext context) {
     final stacks = ControllerStacksService.to;
-    final settings = SettingsService.to;
     final scaffold = Scaffold.of(context);
 
     debugPrint('build page');
@@ -775,13 +740,10 @@ class PostListPageState extends State<PostListPage> {
       ),
     );
 
-    return (GetPlatform.isDesktop && settings.hasDrawerOrEndDrawerRx)
+    return GetPlatform.isDesktop
         ? SwipeDetector(
-            onSwipeLeft: settings.hasEndDrawerRx
-                ? (offset) => scaffold.openEndDrawer()
-                : null,
-            onSwipeRight:
-                settings.hasDrawerRx ? (offset) => scaffold.openDrawer() : null,
+            onSwipeLeft: (offset) => scaffold.openEndDrawer(),
+            onSwipeRight: (offset) => scaffold.openDrawer(),
             child: page,
           )
         : page;
@@ -884,12 +846,7 @@ class BottomSheetController {
   static final EditPostBottomSheetController editPostController =
       EditPostBottomSheetController();
 
-  static final BottomSheetController _tabAndForumListController =
-      BottomSheetController();
-
   final Rxn<PersistentBottomSheetController> _bottomSheetController = Rxn(null);
-
-  VoidCallback? _show;
 
   set _controller(PersistentBottomSheetController? controller) =>
       _bottomSheetController.value = controller;
@@ -900,20 +857,6 @@ class BottomSheetController {
       isShownRx ? _bottomSheetController.value!.closed : null;
 
   BottomSheetController();
-
-  void toggle() {
-    if (isShownRx) {
-      close();
-    } else {
-      show();
-    }
-  }
-
-  void show() {
-    if (!isShownRx && _show != null) {
-      _show!();
-    }
-  }
 
   void close() {
     if (isShownRx) {
@@ -951,22 +894,13 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
   static EditPostBottomSheetController get _editPostController =>
       BottomSheetController.editPostController;
 
-  static BottomSheetController get _tabAndForumListController =>
-      BottomSheetController._tabAndForumListController;
-
   static bool get _hasBottomSheet => _editPostController.isShownRx;
 
   static EditPostCallback? get _editPost => EditPostCallback.bottomSheet;
 
-  final Listenable _listenable = SettingsService.to.endDrawerSettingListenable;
-
   void _toggleEditPostBottomSheet([EditPostController? controller]) {
     if (mounted) {
       if (!_hasBottomSheet) {
-        if (_tabAndForumListController.isShownRx) {
-          _tabAndForumListController.close();
-        }
-
         _editPostController._controller = showBottomSheet(
           context: context,
           shape: Border(
@@ -1020,36 +954,17 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
     }
   }
 
-  void _setTabAndForumListController() {
-    if (SettingsService.to.bottomBarHasTabOrForumListButtonRx) {
-      _tabAndForumListController._show =
-          TabAndForumListButton._showTabAndForumList;
-    } else {
-      _tabAndForumListController._show = null;
-    }
-  }
-
   @override
   void initState() {
     super.initState();
 
-    _editPostController._show = _toggleEditPostBottomSheet;
     _editPostController._showEditPost = _toggleEditPostBottomSheet;
-
-    _setTabAndForumListController();
-    _listenable.addListener(_setTabAndForumListController);
-
     ControllerStacksService.to.notifier.addListener(_refreshBottomSheet);
   }
 
   @override
   void dispose() {
-    _editPostController._show = null;
     _editPostController._showEditPost = null;
-
-    _listenable.removeListener(_setTabAndForumListController);
-    _tabAndForumListController._show = null;
-
     ControllerStacksService.to.notifier.removeListener(_refreshBottomSheet);
 
     super.dispose();
@@ -1084,8 +999,7 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
         return AnimatedSwitcher(
           duration: _animationDuration,
           child: ((_hasBottomSheet ||
-                      !(!settings.hasFloatingButton ||
-                          settings.hideFloatingButton ||
+                      !(settings.hideFloatingButton ||
                           (settings.autoHideFloatingButton &&
                               PostListController.isScrollingDown))) &&
                   PostListController.get().canPost)
@@ -1101,520 +1015,10 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
   }
 }
 
-class _ListInBottomSheet extends StatelessWidget {
-  final List<Widget> children;
-
-  // ignore: unused_element
-  const _ListInBottomSheet({required this.children});
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = SettingsService.to;
-    final controller = PostListController.get();
-
-    final Widget list = LayoutBuilder(
-      builder: (context, constraints) => Obx(() {
-        final topPadding = TabAndForumListButton._topPadding(context);
-
-        return SizedBox(
-          height: (settings.autoHideAppBarRx && topPadding != null)
-              ? (constraints.maxHeight - topPadding - controller.appBarHeight)
-              : constraints.maxHeight,
-          child: Column(children: children),
-        );
-      }),
-    );
-
-    return Material(
-      child: Obx(() {
-        final bottomPadding = TabAndForumListButton._bottomPadding(context);
-
-        return (bottomPadding != null && bottomPadding > 0.0)
-            ? Padding(
-                padding: EdgeInsets.only(bottom: bottomPadding), child: list)
-            : list;
-      }),
-    );
-  }
-}
-
-const double _tabBarDefaultHeight = 46.0;
-
-class _CompactTabAndForumListTabBar extends StatelessWidget {
-  // ignore: unused_element
-  const _CompactTabAndForumListTabBar();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      width: double.infinity,
-      height: PageViewTabBar.height,
-      color: theme.primaryColor,
-      child: DefaultTextStyle.merge(
-        style: theme.textTheme.bodyLarge
-            ?.apply(color: theme.colorScheme.onPrimary),
-        child: const Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [Text('标签'), SizedBox.shrink(), Text('版块')],
-        ),
-      ),
-    );
-  }
-}
-
-class _CompactTabAndForumList extends StatelessWidget {
-  // ignore: unused_element
-  const _CompactTabAndForumList();
-
-  @override
-  Widget build(BuildContext context) => const _ListInBottomSheet(children: [
-        _CompactTabAndForumListTabBar(),
-        Expanded(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Flexible(
-                child: TabList(
-                  onTapEnd: TabAndForumListButton.closeBottomSheet,
-                ),
-              ),
-              VerticalDivider(width: 1.0, thickness: 1.0),
-              Flexible(
-                child: ForumList(
-                  onTapEnd: TabAndForumListButton.closeBottomSheet,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ]);
-}
-
-class _TabAndForumListController {
-  static final _TabAndForumListController _controller =
-      _TabAndForumListController();
-
-  TabController? _tabController;
-
-  int? _lastIndex;
-
-  bool get _isShown => _tabController != null;
-
-  int? get _index => _isShown ? _tabController!.index : null;
-
-  _TabAndForumListController();
-
-  void _animateTo(int index) {
-    if (_isShown) {
-      _tabController!.animateTo(index);
-    }
-  }
-}
-
-class _TabAndForumList extends StatefulWidget {
-  final int initialIndex;
-
-  // ignore: unused_element
-  const _TabAndForumList({this.initialIndex = 0});
-
-  @override
-  State<_TabAndForumList> createState() => _TabAndForumListState();
-}
-
-class _TabAndForumListState extends State<_TabAndForumList>
-    with SingleTickerProviderStateMixin<_TabAndForumList> {
-  static _TabAndForumListController get _tabAndForumListController =>
-      _TabAndForumListController._controller;
-
-  late final TabController _tabController;
-
-  void _setLastIndex() =>
-      _tabAndForumListController._lastIndex = _tabController.index;
-
-  @override
-  void initState() {
-    super.initState();
-
-    _tabController = TabController(
-        initialIndex: widget.initialIndex.clamp(0, 1), length: 2, vsync: this);
-    _tabAndForumListController._tabController = _tabController;
-    _setLastIndex();
-    _tabController.addListener(_setLastIndex);
-  }
-
-  @override
-  void dispose() {
-    _tabController.removeListener(_setLastIndex);
-    _tabAndForumListController._tabController = null;
-    _tabController.dispose();
-
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return _ListInBottomSheet(children: [
-      Material(
-        elevation: 4,
-        color: theme.primaryColor,
-        child: TabBar(
-          controller: _tabController,
-          labelStyle: theme.textTheme.bodyLarge,
-          tabs: const [
-            Tab(text: '标签', height: _tabBarDefaultHeight),
-            Tab(text: '版块', height: _tabBarDefaultHeight),
-          ],
-        ),
-      ),
-      Expanded(
-        child: TabBarView(
-          controller: _tabController,
-          children: const [
-            TabList(onTapEnd: TabAndForumListButton.closeBottomSheet),
-            ForumList(onTapEnd: TabAndForumListButton.closeBottomSheet),
-          ],
-        ),
-      ),
-    ]);
-  }
-}
-
-class _TabOrForumList extends StatelessWidget {
-  // ignore: unused_element
-  const _TabOrForumList();
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = SettingsService.to;
-    final theme = Theme.of(context);
-
-    return Obx(
-      () => settings.bottomBarHasSingleTabOrForumListButtonRx
-          ? _ListInBottomSheet(
-              children: [
-                Container(
-                  width: double.infinity,
-                  height: PageViewTabBar.height,
-                  color: theme.primaryColor,
-                  child: Center(
-                    child: Text(
-                      settings.endDrawerSettingRx == 1 ? '标签页' : '版块',
-                      style: theme.textTheme.bodyLarge
-                          ?.apply(color: theme.colorScheme.onPrimary),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: settings.endDrawerSettingRx == 1
-                      ? const TabList(
-                          onTapEnd: TabAndForumListButton.closeBottomSheet)
-                      : const ForumList(
-                          onTapEnd: TabAndForumListButton.closeBottomSheet),
-                ),
-              ],
-            )
-          : const SizedBox.shrink(),
-    );
-  }
-}
-
-enum TabAndForumListButtonType {
-  tabList,
-  forumList,
-  compact;
-
-  bool get _isTabList => this == tabList;
-
-  bool get _isForumList => this == forumList;
-
-  bool get _isCompact => this == compact;
-}
-
-class TabAndForumListButton extends StatelessWidget {
-  static BottomSheetController get _bottomSheetController =>
-      BottomSheetController._tabAndForumListController;
-
-  static _TabAndForumListController get _tabAndForumListController =>
-      _TabAndForumListController._controller;
-
-  static BottomSheetController get _editPostBottomSheetController =>
-      BottomSheetController.editPostController;
-
-  static void closeBottomSheet() => _bottomSheetController.close();
-
-  // 可能需要在 Obx 里调用
-  static double? _topPadding(BuildContext context) =>
-      SettingsService.to.autoHideAppBarRx ? getPadding(context).top : null;
-
-  // 可能需要在 Obx 里调用
-  static double? _bottomPadding(BuildContext context) =>
-      SettingsService.to.autoHideBottomBarRx
-          ? (PostListBottomBar.height + getPadding(context).bottom)
-          : null;
-
-  static void _showTabAndForumList({TabAndForumListButtonType? buttonType}) {
-    final settings = SettingsService.to;
-
-    if (settings.bottomBarHasTabOrForumListButtonRx) {
-      final state = PostListView._scaffoldKey.currentState;
-      if (state != null) {
-        if (_editPostBottomSheetController.isShownRx) {
-          _editPostBottomSheetController.close();
-        }
-
-        _bottomSheetController._controller = state.showBottomSheet(
-          (context) => settings.bottomBarHasSingleTabOrForumListButtonRx
-              ? const _TabOrForumList()
-              : (buttonType != null
-                  ? (buttonType._isCompact
-                      ? const _CompactTabAndForumList()
-                      : _TabAndForumList(
-                          initialIndex: buttonType._isTabList ? 0 : 1))
-                  : (SettingsService.to.compactTabAndForumList
-                      ? const _CompactTabAndForumList()
-                      : _TabAndForumList(
-                          initialIndex:
-                              _tabAndForumListController._lastIndex ?? 0))),
-        );
-
-        _bottomSheetController.closed
-            ?.then((value) => _bottomSheetController._controller = null);
-      }
-    }
-  }
-
-  final TabAndForumListButtonType buttonType;
-
-  // ignore: unused_element
-  const TabAndForumListButton({super.key, required this.buttonType});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onPrimary;
-
-    return IconButton(
-      padding: PostListBottomBar.iconPadding,
-      tooltip: buttonType._isTabList
-          ? '标签页'
-          : (buttonType._isForumList ? '版块' : '标签页/版块'),
-      onPressed: () {
-        if (!_bottomSheetController.isShownRx) {
-          _showTabAndForumList(buttonType: buttonType);
-        } else {
-          if (SettingsService.to.endDrawerSetting == 0 &&
-              !buttonType._isCompact &&
-              _tabAndForumListController._isShown) {
-            if (buttonType._isTabList) {
-              if (_tabAndForumListController._index != 0) {
-                _tabAndForumListController._animateTo(0);
-              } else {
-                closeBottomSheet();
-              }
-            } else if (buttonType._isForumList) {
-              if (_tabAndForumListController._index != 1) {
-                _tabAndForumListController._animateTo(1);
-              } else {
-                closeBottomSheet();
-              }
-            }
-          } else {
-            closeBottomSheet();
-          }
-        }
-      },
-      icon: buttonType._isTabList
-          ? Transform.scale(
-              scaleX: -1.0,
-              child: Icon(Icons.auto_awesome_motion_outlined, color: color),
-            )
-          : Icon(Icons.density_medium, color: color),
-    );
-  }
-}
-
 /// 显示隐藏的组件
 void showHidden() {
   PostListController.showAppBar();
   PostListController.scrollDirection = ScrollDirection.forward;
-  PostListBottomBar.toHide = false;
-}
-
-class PostListBottomBar extends StatelessWidget {
-  static const double height = 48.0;
-
-  static const EdgeInsets iconPadding = EdgeInsets.all(4.0);
-
-  static final RxBool _toHide = false.obs;
-
-  static bool get toHide => _toHide.value;
-
-  static set toHide(bool toHide) => _toHide.value = toHide;
-
-  static EditPostBottomSheetController get _editPostController =>
-      BottomSheetController.editPostController;
-
-  static BottomSheetController get _tabAndForumListController =>
-      BottomSheetController._tabAndForumListController;
-
-  /// 只在自动隐藏底边栏时有效
-  static bool get isShownRx =>
-      !(_editPostController.isShownRx ||
-          (!_tabAndForumListController.isShownRx &&
-              PostListController.isScrollingDown)) &&
-      SettingsService.to.autoHideBottomBarRx;
-
-  const PostListBottomBar({super.key});
-
-  void _closeBottomSheet() => _tabAndForumListController.close();
-
-  Widget _buildBottomBar(ThemeData theme, double bottomViewPadding) {
-    final settings = SettingsService.to;
-    final buttonColor = theme.colorScheme.onPrimary;
-
-    final hideOffset = (height + bottomViewPadding) / height;
-
-    final Widget searchButton = SearchButton(
-      iconColor: buttonColor,
-      iconPadding: iconPadding,
-      onTapPrelude: _closeBottomSheet,
-    );
-    final Widget settingsButton = SettingsButton(
-      iconColor: buttonColor,
-      iconPadding: iconPadding,
-      onTapPrelude: _closeBottomSheet,
-    );
-    final Widget? compactListButton =
-        (settings.endDrawerSettingRx == 0 && settings.compactTabAndForumListRx)
-            ? const TabAndForumListButton(
-                buttonType: TabAndForumListButtonType.compact)
-            : null;
-    final Widget? tabListButton = (settings.endDrawerSettingRx != 2 &&
-            settings.endDrawerSettingRx != 3 &&
-            (settings.endDrawerSettingRx == 1 ||
-                (settings.endDrawerSettingRx == 0 &&
-                    !settings.compactTabAndForumListRx)))
-        ? const TabAndForumListButton(
-            buttonType: TabAndForumListButtonType.tabList)
-        : null;
-    final Widget? forumListButton = (settings.endDrawerSettingRx != 1 &&
-            settings.endDrawerSettingRx != 3 &&
-            (settings.endDrawerSettingRx == 2 ||
-                (settings.endDrawerSettingRx == 0 &&
-                    !settings.compactTabAndForumListRx)))
-        ? const TabAndForumListButton(
-            buttonType: TabAndForumListButtonType.forumList)
-        : null;
-    final Widget historyButton = HistoryButton(
-      iconColor: buttonColor,
-      iconPadding: iconPadding,
-      onTapPrelude: _closeBottomSheet,
-    );
-    final Widget feedButton = FeedButton(
-      iconColor: buttonColor,
-      iconPadding: iconPadding,
-      onTapPrelude: _closeBottomSheet,
-    );
-    final Widget editPostButton = IconButton(
-      padding: iconPadding,
-      onPressed: () {
-        final controller = PostListController.get();
-        if (controller.canPost) {
-          // 会先关闭标签页和版块列表
-          _editPostController.showEditPost();
-        }
-      },
-      tooltip: '发串',
-      icon: const Icon(Icons.edit),
-      color: buttonColor,
-    );
-
-    final Widget bottomAppBar = SizedBox(
-      height: height,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 5.0, right: 5.0, bottom: 6.0),
-        child: Material(
-          elevation: 4.0,
-          color: theme.primaryColor,
-          borderRadius: BorderRadius.circular(21.0),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              Flexible(child: SearchGuide(searchButton)),
-              Flexible(child: SettingsGuide(settingsButton)),
-              if (compactListButton != null)
-                Flexible(child: CompactListButtonGuide(compactListButton)),
-              if (tabListButton != null)
-                Flexible(child: TabListButtonGuide(tabListButton)),
-              if (forumListButton != null)
-                Flexible(child: ForumListButtonGuide(forumListButton)),
-              Flexible(child: FeedGuide(feedButton)),
-              Flexible(child: HistoryGuide(historyButton)),
-              Flexible(child: EditPostGuide(editPostButton)),
-              Flexible(
-                child: SponsorButton(
-                  iconColor: buttonColor,
-                  iconPadding: iconPadding,
-                  onTapPrelude: _closeBottomSheet,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    return settings.autoHideBottomBar
-        ? AnimatedSlide(
-            offset: Offset(
-                0,
-                (toHide ||
-                        _editPostController.isShownRx ||
-                        (!_tabAndForumListController.isShownRx &&
-                            PostListController.isScrollingDown))
-                    ? hideOffset
-                    : 0),
-            curve: AppTheme.slideCurve,
-            duration: _animationDuration,
-            child: bottomAppBar,
-          )
-        : (!_editPostController.isShownRx
-            ? bottomAppBar
-            : const SizedBox.shrink());
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final settings = SettingsService.to;
-    final theme = Theme.of(context);
-    final bottomViewPadding = MediaQuery.viewPaddingOf(context).bottom;
-
-    return Obx(() {
-      if (bottomViewPadding > 0.0) {
-        if (!settings.autoHideBottomBarRx && _editPostController.isShownRx) {
-          return const SizedBox.shrink();
-        }
-
-        final bottomBar = Padding(
-            padding: EdgeInsets.only(bottom: bottomViewPadding),
-            child: _buildBottomBar(theme, bottomViewPadding));
-
-        return (!settings.autoHideBottomBarRx &&
-                _tabAndForumListController.isShownRx)
-            ? ColoredBox(
-                color: Get.isDarkMode
-                    ? theme.cardColor
-                    : theme.scaffoldBackgroundColor,
-                child: bottomBar)
-            : bottomBar;
-      } else {
-        return _buildBottomBar(theme, bottomViewPadding);
-      }
-    });
-  }
 }
 
 class PostListView extends StatefulWidget {
@@ -1652,42 +1056,15 @@ class _PostListViewState extends State<PostListView>
       (timeStamp) => Future.delayed(
           _delayDuration, () => _startShowCase(Guide.drawerGuides)));
 
-  void _startEndDrawerHasOnlyOneListGuides() => WidgetsBinding.instance
-      .addPostFrameCallback((timeStamp) => Future.delayed(_delayDuration,
-          () => _startShowCase(Guide.endDrawerHasOnlyOneListGuides)));
-
-  void _startBottomBarGuides() => WidgetsBinding.instance.addPostFrameCallback(
-      (timeStamp) => _startShowCase(Guide.bottomBarGuides));
-
-  void _startTabListGuide() => WidgetsBinding.instance.addPostFrameCallback(
-      (timeStamp) => Future.delayed(_delayDuration, () async {
-            if (mounted) {
-              await AppEndDrawer.endDrawerAnimateToPage(0);
-              _startShowCase(Guide.tabListGuide);
-            }
-          }));
-
-  void _startForumListGuide() =>
-      WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
-        if (mounted) {
-          await AppEndDrawer.endDrawerAnimateToPage(1);
-          _startShowCase(Guide.forumListGuide);
-        }
-      });
-
-  void _startEndDrawerBottomGuides() =>
-      WidgetsBinding.instance.addPostFrameCallback(
-          (timeStamp) => _startShowCase(Guide.endDrawerBottomGuides));
+  void _startEndDrawerGuides() => WidgetsBinding.instance.addPostFrameCallback(
+      (timeStamp) => Future.delayed(
+          _delayDuration, () => _startShowCase(Guide.endDrawerGuides)));
 
   void _endShowCase() {
     final settings = SettingsService.to;
 
     if (settings.showDrawerAndEndDrawerGuide) {
       settings.showDrawerAndEndDrawerGuide = false;
-    } else if (settings.showOnlyEndDrawerGuide) {
-      settings.showOnlyEndDrawerGuide = false;
-    } else if (settings.showBottomBarGuide) {
-      settings.showBottomBarGuide = false;
     }
 
     settings.showGuide = false;
@@ -1697,27 +1074,14 @@ class _PostListViewState extends State<PostListView>
   }
 
   void _showCase() {
-    final settings = SettingsService.to;
-
     if (Guide.isShowForumGuides) {
       Guide.isShowForumGuides = false;
 
       final state = PostListView._scaffoldKey.currentState;
       if (state != null && state.mounted) {
-        if (state.hasDrawer) {
-          Guide.isShowDrawerGuides = true;
-          state.openDrawer();
-          _startDrawerGuides();
-        } else if (settings.hasBottomBar) {
-          Guide.isShowBottomBarGuides = true;
-          _startBottomBarGuides();
-        } else if (state.hasEndDrawer) {
-          Guide.isShowTabListGuide = true;
-          state.openEndDrawer();
-          _startTabListGuide();
-        } else {
-          _endShowCase();
-        }
+        Guide.isShowDrawerGuides = true;
+        state.openDrawer();
+        _startDrawerGuides();
       }
 
       return;
@@ -1729,74 +1093,16 @@ class _PostListViewState extends State<PostListView>
       final state = PostListView._scaffoldKey.currentState;
       if (state != null && state.mounted) {
         state.closeDrawer();
-        Guide.isShowEndDrawerHasOnlyOneListGuides = true;
+        Guide.isShowEndDrawerGuides = true;
         state.openEndDrawer();
-        _startEndDrawerHasOnlyOneListGuides();
+        _startEndDrawerGuides();
       }
 
       return;
     }
 
-    if (Guide.isShowEndDrawerHasOnlyOneListGuides) {
-      Guide.isShowEndDrawerHasOnlyOneListGuides = false;
-      PostListView._scaffoldKey.currentState?.closeEndDrawer();
-      _endShowCase();
-
-      return;
-    }
-
-    if (Guide.isShowBottomBarGuides) {
-      Guide.isShowBottomBarGuides = false;
-
-      if (settings.hasEndDrawerRx) {
-        final state = PostListView._scaffoldKey.currentState;
-        if (state != null && state.mounted) {
-          if (settings.endDrawerSetting == 3) {
-            Guide.isShowTabListGuide = true;
-            state.openEndDrawer();
-            _startTabListGuide();
-          } else {
-            Guide.isShowEndDrawerHasOnlyOneListGuides = true;
-            state.openEndDrawer();
-            _startEndDrawerHasOnlyOneListGuides();
-          }
-        }
-      } else {
-        _endShowCase();
-      }
-
-      return;
-    }
-
-    if (Guide.isShowTabListGuide) {
-      Guide.isShowTabListGuide = false;
-      if (PostListView._scaffoldKey.currentState?.isEndDrawerOpen ?? false) {
-        Guide.isShowForumListGuide = true;
-        _startForumListGuide();
-      }
-
-      return;
-    }
-
-    if (Guide.isShowForumListGuide) {
-      Guide.isShowForumListGuide = false;
-
-      final state = PostListView._scaffoldKey.currentState;
-      if (state != null && state.mounted) {
-        if (settings.hasBottomBar) {
-          state.closeEndDrawer();
-          _endShowCase();
-        } else if (state.isEndDrawerOpen) {
-          Guide.isShowEndDrawerBottomGuides = true;
-          _startEndDrawerBottomGuides();
-        }
-      }
-
-      return;
-    }
-
-    if (Guide.isShowEndDrawerBottomGuides) {
-      Guide.isShowEndDrawerBottomGuides = false;
+    if (Guide.isShowEndDrawerGuides) {
+      Guide.isShowEndDrawerGuides = false;
       PostListView._scaffoldKey.currentState?.closeEndDrawer();
       _endShowCase();
     }
@@ -1937,44 +1243,20 @@ class _PostListViewState extends State<PostListView>
                 );
               }
 
-              final Widget? bottomBar =
-                  settings.hasBottomBarRx ? const PostListBottomBar() : null;
-
-              Widget scaffold = Scaffold(
+              final Widget scaffold = Scaffold(
                 key: PostListView._scaffoldKey,
                 primary: !settings.autoHideAppBarRx,
                 appBar:
                     !settings.autoHideAppBarRx ? const PostListAppBar() : null,
                 body: body,
-                drawerEnableOpenDragGesture:
-                    settings.hasDrawerRx && !data.isKeyboardVisible,
-                endDrawerEnableOpenDragGesture:
-                    settings.hasEndDrawerRx && !data.isKeyboardVisible,
-                drawerEdgeDragWidth: settings.hasDrawerOrEndDrawerRx
-                    ? width * settings.drawerEdgeDragWidthRatioRx
-                    : null,
-                extendBody: settings.hasBottomBarRx &&
-                    !settings.autoHideBottomBarRx &&
-                    bottomBar != null,
-                drawer: settings.hasDrawerRx ? AppDrawer(width: width) : null,
-                endDrawer:
-                    settings.hasEndDrawerRx ? AppEndDrawer(width: width) : null,
+                drawerEnableOpenDragGesture: !data.isKeyboardVisible,
+                endDrawerEnableOpenDragGesture: !data.isKeyboardVisible,
+                drawerEdgeDragWidth: width * settings.drawerEdgeDragWidthRatioRx,
+                drawer: AppDrawer(width: width),
+                endDrawer: AppEndDrawer(width: width),
                 floatingActionButton: _PostListFloatingButton(
                     bottomSheetHeight: bottomSheetHeight),
-                bottomNavigationBar: (settings.hasBottomBarRx &&
-                        !settings.autoHideBottomBarRx &&
-                        bottomBar != null)
-                    ? bottomBar
-                    : null,
               );
-
-              if (settings.hasBottomBarRx &&
-                  settings.autoHideBottomBarRx &&
-                  bottomBar != null) {
-                scaffold = Stack(
-                    alignment: Alignment.bottomCenter,
-                    children: [scaffold, bottomBar]);
-              }
 
               return SettingsService.isShowGuide
                   ? ShowCaseWidget(
