@@ -4,6 +4,7 @@ import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 import 'package:nmbxd/app/data/models/post.dart';
 import 'package:nmbxd/app/data/models/reply.dart';
 import 'package:nmbxd/app/data/models/tagged_post.dart';
+import 'package:nmbxd/app/data/services/settings.dart';
 import 'package:nmbxd/app/utils/extensions.dart';
 import 'package:nmbxd/app/utils/responsive.dart';
 import 'package:nmbxd/app/widgets/bilistview.dart';
@@ -167,6 +168,70 @@ void main() {
       expect(find.text('瀑布流卡片 A'), findsOneWidget);
       expect(find.text('瀑布流卡片 B'), findsOneWidget);
       expect(find.text('瀑布流卡片 C'), findsOneWidget);
+    });
+
+    test('adapts initial default font sizes for phone vs tablet/desktop/H5',
+        () {
+      // 手机竖屏 -> 小屏默认字号 (12 / 14 / 1.2)
+      expect(
+        SettingsService.resolveIsLargeScreen(
+          isWeb: false,
+          isDesktopPlatform: false,
+          targetPlatform: TargetPlatform.android,
+          logicalViewSize: const Size(393, 852),
+        ),
+        isFalse,
+      );
+      SettingsService.isLargeScreenDevice = false;
+      expect(SettingsService.defaultPostHeaderFontSize, 12.0);
+      expect(SettingsService.defaultPostContentFontSize, 14.0);
+      expect(SettingsService.defaultPostContentLineHeight, 1.2);
+
+      // 安卓平板 -> 大屏默认字号 (14 / 16 / 1.4)
+      expect(
+        SettingsService.resolveIsLargeScreen(
+          isWeb: false,
+          isDesktopPlatform: false,
+          targetPlatform: TargetPlatform.android,
+          logicalViewSize: const Size(1280, 800),
+        ),
+        isTrue,
+      );
+      // 原生桌面端 -> 大屏默认字号
+      expect(
+        SettingsService.resolveIsLargeScreen(
+          isWeb: false,
+          isDesktopPlatform: true,
+          targetPlatform: TargetPlatform.windows,
+          logicalViewSize: const Size(1440, 900),
+        ),
+        isTrue,
+      );
+      // 宽屏 H5 -> 大屏默认字号
+      expect(
+        SettingsService.resolveIsLargeScreen(
+          isWeb: true,
+          isDesktopPlatform: false,
+          targetPlatform: TargetPlatform.windows,
+          logicalViewSize: const Size(1280, 720),
+        ),
+        isTrue,
+      );
+      // 手机浏览器窄屏 H5 -> 小屏默认字号
+      expect(
+        SettingsService.resolveIsLargeScreen(
+          isWeb: true,
+          isDesktopPlatform: false,
+          targetPlatform: TargetPlatform.android,
+          logicalViewSize: const Size(390, 844),
+        ),
+        isFalse,
+      );
+
+      SettingsService.isLargeScreenDevice = true;
+      expect(SettingsService.defaultPostHeaderFontSize, 14.0);
+      expect(SettingsService.defaultPostContentFontSize, 16.0);
+      expect(SettingsService.defaultPostContentLineHeight, 1.4);
     });
   });
 }

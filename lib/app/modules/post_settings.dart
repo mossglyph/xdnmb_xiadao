@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
 import '../data/services/settings.dart';
+import '../data/services/stack.dart';
 import '../utils/extensions.dart';
 import '../utils/responsive.dart';
 import '../utils/theme.dart';
@@ -36,6 +37,9 @@ class _Confirm extends StatelessWidget {
           settings.postContentLetterSpacing =
               controller._postContentLetterSpacing.value;
 
+          AppTheme.updatePostTextStyles();
+          ControllerStacksService.to.notifier.notify();
+          Get.forceAppUpdate();
           Get.back();
         },
         icon: const Icon(Icons.check),
@@ -71,14 +75,14 @@ class _Restore extends StatelessWidget {
                 controller._postContentFontWeight.value =
                     SettingsService.defaultFontWeight;
                 controller._postContentLineHeight.value =
-                    SettingsService.defaultLineHeight;
+                    SettingsService.defaultPostContentLineHeight;
                 controller._postContentLetterSpacing.value =
                     SettingsService.defaultLetterSpacing;
               },
               child: const Text('恢复默认数值'),
             ),
             Text(
-              '点击右上角更改，需要重启应用',
+              '点击右上角保存并立即生效',
               style: Theme.of(context)
                   .textTheme
                   .bodyMedium

@@ -47,9 +47,24 @@ abstract class AppTheme {
   static final String? fontFamily =
       SettingsService.isFixMissingFont ? 'Go Noto CJKCore' : null;
 
-  static final TextTheme textTheme =
-      (Typography.material2018(platform: defaultTargetPlatform).black)
-          .apply(fontFamily: fontFamily);
+  static TextTheme _buildBaseTextTheme() {
+    final base = (Typography.material2018(platform: defaultTargetPlatform).black)
+        .apply(fontFamily: fontFamily);
+    if (!SettingsService.isLargeScreenDevice) {
+      return base;
+    }
+    return base.copyWith(
+      titleLarge: base.titleLarge?.copyWith(fontSize: 20.0),
+      titleMedium: base.titleMedium?.copyWith(fontSize: 16.5),
+      titleSmall: base.titleSmall?.copyWith(fontSize: 15.0),
+      bodyLarge: base.bodyLarge?.copyWith(fontSize: 16.0),
+      bodyMedium: base.bodyMedium?.copyWith(fontSize: 15.0),
+      bodySmall: base.bodySmall?.copyWith(fontSize: 13.0),
+      labelLarge: base.labelLarge?.copyWith(fontSize: 15.0),
+    );
+  }
+
+  static final TextTheme textTheme = _buildBaseTextTheme();
 
   static final TextTheme textThemeLight = textTheme;
 
@@ -61,30 +76,67 @@ abstract class AppTheme {
   static const TextStyle boldRed =
       TextStyle(color: Colors.red, fontWeight: FontWeight.bold);
 
-  static final TextStyle postHeaderTextStyle =
-      SettingsService.to.postHeaderTextStyle().apply(color: headerColor);
+  static TextStyle? _postHeaderTextStyle;
+  static StrutStyle? _postHeaderStrutStyle;
+  static TextStyle? _postContentTextStyle;
+  static StrutStyle? _postContentStrutStyle;
+  static TextStyle? _boldRedPostContentTextStyle;
+  static StrutStyle? _boldRedPostContentStrutStyle;
+  static FontWeight? _postContentBoldFontWeight;
 
-  static final StrutStyle postHeaderStrutStyle =
-      StrutStyle.fromTextStyle(postHeaderTextStyle);
+  /// 初始化或刷新串首与串内容的全局缓存样式（支持大屏默认初始化及字体设置页免重启即时生效）
+  static void updatePostTextStyles() {
+    final settings = SettingsService.to;
+    _postHeaderTextStyle =
+        settings.postHeaderTextStyle().apply(color: headerColor);
+    _postHeaderStrutStyle = StrutStyle.fromTextStyle(_postHeaderTextStyle!);
+    _postContentTextStyle = settings.postContentTextStyle();
+    _postContentStrutStyle = StrutStyle.fromTextStyle(_postContentTextStyle!);
+    _boldRedPostContentTextStyle =
+        settings.postContentTextStyle(AppTheme.boldRed);
+    _boldRedPostContentStrutStyle =
+        StrutStyle.fromTextStyle(_boldRedPostContentTextStyle!);
+    _postContentBoldFontWeight = (_postContentTextStyle!.fontWeight != null &&
+            _postContentTextStyle!.fontWeight!.toInt() >
+                FontWeight.bold.toInt())
+        ? _postContentTextStyle!.fontWeight!
+        : FontWeight.bold;
+  }
 
-  static final TextStyle postContentTextStyle =
-      SettingsService.to.postContentTextStyle();
+  static TextStyle get postHeaderTextStyle {
+    if (_postHeaderTextStyle == null) updatePostTextStyles();
+    return _postHeaderTextStyle!;
+  }
 
-  static final StrutStyle postContentStrutStyle =
-      StrutStyle.fromTextStyle(postContentTextStyle);
+  static StrutStyle get postHeaderStrutStyle {
+    if (_postHeaderStrutStyle == null) updatePostTextStyles();
+    return _postHeaderStrutStyle!;
+  }
 
-  static final TextStyle boldRedPostContentTextStyle =
-      SettingsService.to.postContentTextStyle(AppTheme.boldRed);
+  static TextStyle get postContentTextStyle {
+    if (_postContentTextStyle == null) updatePostTextStyles();
+    return _postContentTextStyle!;
+  }
 
-  static final StrutStyle boldRedPostContentStrutStyle =
-      StrutStyle.fromTextStyle(boldRedPostContentTextStyle);
+  static StrutStyle get postContentStrutStyle {
+    if (_postContentStrutStyle == null) updatePostTextStyles();
+    return _postContentStrutStyle!;
+  }
 
-  static final FontWeight postContentBoldFontWeight =
-      (postContentTextStyle.fontWeight != null &&
-              postContentTextStyle.fontWeight!.toInt() >
-                  FontWeight.bold.toInt())
-          ? postContentTextStyle.fontWeight!
-          : FontWeight.bold;
+  static TextStyle get boldRedPostContentTextStyle {
+    if (_boldRedPostContentTextStyle == null) updatePostTextStyles();
+    return _boldRedPostContentTextStyle!;
+  }
+
+  static StrutStyle get boldRedPostContentStrutStyle {
+    if (_boldRedPostContentStrutStyle == null) updatePostTextStyles();
+    return _boldRedPostContentStrutStyle!;
+  }
+
+  static FontWeight get postContentBoldFontWeight {
+    if (_postContentBoldFontWeight == null) updatePostTextStyles();
+    return _postContentBoldFontWeight!;
+  }
 
   static final InputDecorationTheme lightInputDecorationTheme =
       InputDecorationTheme(
