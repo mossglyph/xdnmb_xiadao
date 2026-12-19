@@ -133,7 +133,9 @@ class _PostListScrollViewState extends State<PostListScrollView> {
     if (widget.scrollController != oldWidget.scrollController) {
       _scrollController.removeListener(_setScrollDirection);
       if (oldWidget.scrollController == null) {
-        oldWidget.controller.scrollController = null;
+        if (oldWidget.controller.scrollController == _scrollController) {
+          oldWidget.controller.scrollController = null;
+        }
         _scrollController.dispose();
       }
 
@@ -146,7 +148,8 @@ class _PostListScrollViewState extends State<PostListScrollView> {
 
     if (widget.controller != oldWidget.controller) {
       oldWidget.controller.removeListener(_addRefresh);
-      if (oldWidget.scrollController == null) {
+      if (oldWidget.scrollController == null &&
+          oldWidget.controller.scrollController == _scrollController) {
         oldWidget.controller.scrollController = null;
       }
 
@@ -162,7 +165,9 @@ class _PostListScrollViewState extends State<PostListScrollView> {
     widget.controller.removeListener(_addRefresh);
     _scrollController.removeListener(_setScrollDirection);
     if (widget.scrollController == null) {
-      widget.controller.scrollController = null;
+      if (widget.controller.scrollController == _scrollController) {
+        widget.controller.scrollController = null;
+      }
       _scrollController.dispose();
     }
 
