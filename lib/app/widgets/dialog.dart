@@ -49,7 +49,7 @@ Future<T?> postListDialog<T>(Widget widget, {int? index}) {
   final controller = PostListController.get();
 
   return Get.dialog<T>(Obx(() {
-    return settings.autoHideAppBarRx
+    return settings.isEffectiveAutoHideAppBarRx
         ? Container(
             margin: EdgeInsets.only(top: controller.appBarHeight),
             child: widget)

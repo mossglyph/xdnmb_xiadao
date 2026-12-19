@@ -56,11 +56,13 @@ class PostListScrollController extends AnchorScrollController {
 
   PostListScrollController.fromPostListController(PostListController controller)
       : this(
-          getInitialScrollOffset: () => SettingsService.to.autoHideAppBar
-              ? -controller.appBarHeight
+          getInitialScrollOffset: () =>
+              SettingsService.to.isEffectiveAutoHideAppBar
+                  ? -controller.appBarHeight
+                  : 0.0,
+          getAnchorOffset: () => SettingsService.to.isEffectiveAutoHideAppBar
+              ? controller.appBarHeight
               : 0.0,
-          getAnchorOffset: () =>
-              SettingsService.to.autoHideAppBar ? controller.appBarHeight : 0.0,
           onIndexChanged: (index, userScroll) =>
               controller.page = index.pageFromPostIndex,
         );
@@ -236,7 +238,9 @@ class PostListWithTabBarOrHeader extends StatelessWidget {
           Obx(
             () => Positioned(
               left: 0.0,
-              top: (settings.autoHideAppBarRx ? controller.appBarHeight : 0.0) +
+              top: (settings.isEffectiveAutoHideAppBarRx
+                      ? controller.appBarHeight
+                      : 0.0) +
                   (tabBarHeight?.call() ?? 0.0),
               right: 0.0,
               child: header!,
@@ -244,7 +248,7 @@ class PostListWithTabBarOrHeader extends StatelessWidget {
           ),
         if (tabBarWidget != null)
           Obx(
-            () => settings.autoHideAppBarRx
+            () => settings.isEffectiveAutoHideAppBarRx
                 ? Positioned(
                     left: 0.0,
                     top: controller.appBarHeight,

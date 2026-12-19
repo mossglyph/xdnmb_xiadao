@@ -6,6 +6,7 @@ import 'package:hive/hive.dart';
 import '../data/models/controller.dart';
 import '../data/models/tag.dart';
 import '../data/models/tagged_post.dart';
+import '../data/services/settings.dart';
 import '../data/services/stack.dart';
 import '../data/services/tag.dart';
 import '../modules/post_list.dart';
@@ -283,16 +284,20 @@ class _TaggedPostListItemState extends State<_TaggedPostListItem> {
           debugPrint('获取串 ${_post.toPostNumber()} 的数据出错：${snapshot.error}');
         }
 
-        return Obx(() => widget.post.isVisible
-            ? PostCard(
-                key: ValueKey<int>(_post.id),
-                isSelected: _mainPostId != null &&
-                    ControllerStacksService.to.isSplitViewActive.value &&
-                    ControllerStacksService.to.activeDetailThreadId() ==
-                        _mainPostId,
-                child: PostInkWell(
-                  post: _post,
-                  contentMaxLines: 8,
+        return Obx(() {
+          final visible = widget.post.isVisible;
+          final isSplit = ControllerStacksService.to.isSplitViewActive.value;
+          final maxLines = SettingsService.to.listCardMaxLinesRx(context);
+          return visible
+              ? PostCard(
+                  key: ValueKey<int>(_post.id),
+                  isSelected: _mainPostId != null &&
+                      isSplit &&
+                      ControllerStacksService.to.activeDetailThreadId() ==
+                          _mainPostId,
+                  child: PostInkWell(
+                    post: _post,
+                    contentMaxLines: maxLines,
                   onText: !(_search?.useWildcard ?? true)
                       ? (context, text) =>
                           Regex.onSearchText(text: text, search: _search!)
@@ -359,7 +364,8 @@ class _TaggedPostListItemState extends State<_TaggedPostListItem> {
                   )),
                 ),
               )
-            : const SizedBox.shrink());
+            : const SizedBox.shrink();
+        });
       },
     );
   }

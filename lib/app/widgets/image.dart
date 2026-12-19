@@ -19,6 +19,7 @@ import '../utils/extensions.dart';
 import '../utils/image.dart';
 import '../utils/navigation.dart';
 import '../utils/platform_file.dart';
+import '../utils/responsive.dart';
 import '../utils/toast.dart';
 import 'dialog.dart';
 import 'loading.dart';
@@ -30,7 +31,7 @@ double? _getWidgetOffset(BuildContext context) {
     final viewport = RenderAbstractViewport.of(renderBox);
     var offset = viewport.getOffsetToReveal(renderBox, 0.0).offset;
     final controller = PostListScope.controllerOf(context);
-    if (SettingsService.to.autoHideAppBar &&
+    if (SettingsService.to.isEffectiveAutoHideAppBar &&
         !controller.isThreadType) {
       offset -= controller.appBarHeight;
     }
@@ -48,18 +49,31 @@ class _ThumbImageLayout extends StatelessWidget {
   const _ThumbImageLayout({required this.child});
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => ConstrainedBox(
-          constraints: BoxConstraints(
-            minWidth: ThumbImage.minWidth,
-            maxWidth: (constraints.maxWidth / 3.0)
-                .clamp(ThumbImage.minWidth, ThumbImage.maxWidth),
-            minHeight: ThumbImage.minHeight,
-            maxHeight: ThumbImage.maxHeight,
-          ),
-          child: child,
+  Widget build(BuildContext context) {
+    final scope = PostListScope.maybeOf(context);
+    final inSplitPane =
+        scope != null && (scope.isMasterPane || scope.isDetailPane);
+    final isThread = scope?.controller.isThreadType ?? false;
+    final isWaterfallCard = !inSplitPane &&
+        !isThread &&
+        AppResponsive.isWide(context) &&
+        SettingsService.to.wideLayoutMode == 1;
+    final maxThumbExtent =
+        isWaterfallCard ? ThumbImage.waterfallMaxExtent : ThumbImage.maxWidth;
+
+    return LayoutBuilder(
+      builder: (context, constraints) => ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: ThumbImage.minWidth,
+          maxWidth: (constraints.maxWidth / 3.0)
+              .clamp(ThumbImage.minWidth, maxThumbExtent),
+          minHeight: ThumbImage.minHeight,
+          maxHeight: maxThumbExtent,
         ),
-      );
+        child: child,
+      ),
+    );
+  }
 }
 
 class _RawThumbImage extends StatelessWidget {
@@ -280,6 +294,8 @@ class ThumbImage extends StatefulWidget {
 
   static const double maxWidth = 250.0;
 
+  static const double waterfallMaxExtent = 112.0;
+
   static const double minHeight = minWidth;
 
   static const double maxHeight = maxWidth;
@@ -348,7 +364,7 @@ class _ThumbImageState extends State<ThumbImage> {
         final pixels = position.pixels;
         var pos = _onTapScrollPosition;
         if (pos != null && pos > offset && offset < pixels) {
-          if (SettingsService.to.autoHideAppBar) {
+          if (SettingsService.to.isEffectiveAutoHideAppBar) {
             pos -= controller.appBarHeight;
           }
           scrollController.jumpTo(

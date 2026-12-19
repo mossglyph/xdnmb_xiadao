@@ -100,19 +100,23 @@ void main() {
       expect(AppResponsive.useDockedSidebar(960), isTrue);
 
       expect(
-        AppResponsive.waterfallColumns(availableWidth: 420, maxCardWidth: 380),
+        AppResponsive.waterfallColumns(availableWidth: 420, maxCardWidth: 440),
         1,
       );
       expect(
-        AppResponsive.waterfallColumns(availableWidth: 800, maxCardWidth: 380),
+        AppResponsive.waterfallColumns(availableWidth: 800, maxCardWidth: 440),
         2,
       );
       expect(
-        AppResponsive.waterfallColumns(availableWidth: 1200, maxCardWidth: 380),
+        AppResponsive.waterfallColumns(availableWidth: 1680, maxCardWidth: 440),
+        2,
+      );
+      expect(
+        AppResponsive.waterfallColumns(availableWidth: 1680, maxCardWidth: 350),
         3,
       );
       expect(
-        AppResponsive.waterfallColumns(availableWidth: 1680, maxCardWidth: 380),
+        AppResponsive.waterfallColumns(availableWidth: 1680, maxCardWidth: 260),
         4,
       );
     });

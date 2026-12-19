@@ -115,4 +115,6 @@ abstract class Settings {
   static const String showWideTabBar = 'showWideTabBar';
 
   static const String waterfallMaxCardWidth = 'waterfallMaxCardWidth';
+
+  static const String waterfallMaxLines = 'waterfallMaxLines';
 }

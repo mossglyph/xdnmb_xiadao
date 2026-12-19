@@ -358,6 +358,122 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Size get preferredSize => const Size.fromHeight(height);
 
+  Widget _buildAppBarContent(
+    BuildContext context,
+    PostListController controller, {
+    required bool useAutoHide,
+    required Widget? leading,
+    required Widget title,
+    required Color onPrimary,
+  }) {
+    final bool isWide =
+        MediaQuery.sizeOf(context).width >= AppResponsive.splitViewMinWidth;
+
+    final Widget appBar = GestureDetector(
+      onTap: () {
+        if (controller.isThreadType) {
+          controller.refresh();
+        } else {
+          controller.refreshPage();
+        }
+      },
+      child: AppBar(
+        primary: !useAutoHide && !hasTopTabBar,
+        automaticallyImplyLeading: false,
+        elevation: (useAutoHide || controller.isFeed || controller.isHistory)
+            ? 0.0
+            : null,
+        leading: leading,
+        title: isSplitPane ? title : AppBarTitleGuide(title),
+        actions: [
+          if (isWide && (kIsWeb || GetPlatform.isDesktop))
+            IconButton(
+              tooltip: '刷新',
+              icon: const Icon(Icons.refresh, size: 20.0),
+              onPressed: () {
+                if (controller.isThreadType) {
+                  controller.refresh();
+                } else {
+                  controller.refreshPage(controller.page);
+                }
+              },
+            ),
+          if (isSplitPane && controller.canPost)
+            IconButton(
+              tooltip: controller.isThreadType ? '回复本串' : '在此版块发串',
+              icon: Icon(
+                controller.isThreadType
+                    ? Icons.reply_outlined
+                    : Icons.edit_outlined,
+                size: 20.0,
+              ),
+              onPressed: () => BottomSheetController.editPostController
+                  .showForPostList(controller),
+            ),
+          if (isWide && !hasTopTabBar && !isSplitPane)
+            WideLayoutModeToggleButton(iconColor: onPrimary),
+          if (controller.isThreadType ||
+              controller.isForumType ||
+              (controller.isFeed && (controller as FeedController).isFeedPage))
+            isSplitPane
+                ? PageButton(controller: controller)
+                : AppBarPageButtonGuide(PageButton(controller: controller)),
+          if (controller.isThreadType)
+            ListenBuilder(
+              listenable: controller,
+              builder: (context, child) => isSplitPane
+                  ? ThreadAppBarPopupMenuButton(
+                      controller as ThreadTypeController,
+                    )
+                  : AppBarPopupMenuGuide(
+                      ThreadAppBarPopupMenuButton(
+                        controller as ThreadTypeController,
+                      ),
+                    ),
+            ),
+          if (controller.isForumType)
+            isSplitPane
+                ? ForumAppBarPopupMenuButton(
+                    controller as ForumTypeController,
+                  )
+                : AppBarPopupMenuGuide(ForumAppBarPopupMenuButton(
+                    controller as ForumTypeController,
+                  )),
+          if (controller.isHistory)
+            isSplitPane
+                ? HistoryAppBarPopupMenuButton(
+                    controller as HistoryController,
+                  )
+                : AppBarPopupMenuGuide(HistoryAppBarPopupMenuButton(
+                    controller as HistoryController,
+                  )),
+          if (controller.isTaggedPostList)
+            isSplitPane
+                ? TaggedPostListAppBarPopupMenuButton(
+                    controller as TaggedPostListController,
+                  )
+                : AppBarPopupMenuGuide(
+                    TaggedPostListAppBarPopupMenuButton(
+                      controller as TaggedPostListController,
+                    ),
+                  ),
+          if (onCloseDetail != null)
+            IconButton(
+              tooltip: '关闭串详情',
+              icon: const Icon(Icons.close),
+              onPressed: onCloseDetail,
+            ),
+        ],
+      ),
+    );
+
+    return useAutoHide
+        ? SizedBox(
+            height: height,
+            child: _AnimatedAppBar(controller: controller, child: appBar))
+        : appBar;
+  }
+
   Widget _buildForController(
     BuildContext context,
     PostListController controller,
@@ -386,114 +502,32 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     final Widget title = _buildTitleForController(controller);
 
-    return Obx(() {
-      final bool useAutoHide = !isSplitPane && settings.autoHideAppBarRx;
-      final bool isWide = MediaQuery.sizeOf(context).width >=
-          AppResponsive.splitViewMinWidth;
-
-      final Widget appBar = GestureDetector(
-        onTap: () {
-          if (controller.isThreadType) {
-            controller.refresh();
-          } else {
-            controller.refreshPage();
-          }
-        },
-        child: AppBar(
-          primary: !useAutoHide && !hasTopTabBar,
-          automaticallyImplyLeading: false,
-          elevation: (useAutoHide || controller.isFeed || controller.isHistory)
-              ? 0.0
-              : null,
+    if (isSplitPane) {
+      final double topInset =
+          hasTopTabBar ? 0.0 : MediaQuery.paddingOf(context).top;
+      return SizedBox(
+        height: height + topInset,
+        child: _buildAppBarContent(
+          context,
+          controller,
+          useAutoHide: false,
           leading: leading,
-          title: isSplitPane ? title : AppBarTitleGuide(title),
-          actions: [
-            if (isWide && (kIsWeb || GetPlatform.isDesktop))
-              IconButton(
-                tooltip: '刷新',
-                icon: const Icon(Icons.refresh, size: 20.0),
-                onPressed: () {
-                  if (controller.isThreadType) {
-                    controller.refresh();
-                  } else {
-                    controller.refreshPage(controller.page);
-                  }
-                },
-              ),
-            if (isSplitPane && controller.canPost)
-              IconButton(
-                tooltip: controller.isThreadType ? '回复本串' : '在此版块发串',
-                icon: Icon(
-                  controller.isThreadType
-                      ? Icons.reply_outlined
-                      : Icons.edit_outlined,
-                  size: 20.0,
-                ),
-                onPressed: () => BottomSheetController.editPostController
-                    .showForPostList(controller),
-              ),
-            if (isWide && !hasTopTabBar && !isSplitPane)
-              WideLayoutModeToggleButton(iconColor: onPrimary),
-            if (controller.isThreadType ||
-                controller.isForumType ||
-                (controller.isFeed && (controller as FeedController).isFeedPage))
-              isSplitPane
-                  ? PageButton(controller: controller)
-                  : AppBarPageButtonGuide(PageButton(controller: controller)),
-            if (controller.isThreadType)
-              ListenBuilder(
-                listenable: controller,
-                builder: (context, child) => isSplitPane
-                    ? ThreadAppBarPopupMenuButton(
-                        controller as ThreadTypeController,
-                      )
-                    : AppBarPopupMenuGuide(
-                        ThreadAppBarPopupMenuButton(
-                          controller as ThreadTypeController,
-                        ),
-                      ),
-              ),
-            if (controller.isForumType)
-              isSplitPane
-                  ? ForumAppBarPopupMenuButton(
-                      controller as ForumTypeController,
-                    )
-                  : AppBarPopupMenuGuide(ForumAppBarPopupMenuButton(
-                      controller as ForumTypeController,
-                    )),
-            if (controller.isHistory)
-              isSplitPane
-                  ? HistoryAppBarPopupMenuButton(
-                      controller as HistoryController,
-                    )
-                  : AppBarPopupMenuGuide(HistoryAppBarPopupMenuButton(
-                      controller as HistoryController,
-                    )),
-            if (controller.isTaggedPostList)
-              isSplitPane
-                  ? TaggedPostListAppBarPopupMenuButton(
-                      controller as TaggedPostListController,
-                    )
-                  : AppBarPopupMenuGuide(
-                      TaggedPostListAppBarPopupMenuButton(
-                        controller as TaggedPostListController,
-                      ),
-                    ),
-            if (onCloseDetail != null)
-              IconButton(
-                tooltip: '关闭串详情',
-                icon: const Icon(Icons.close),
-                onPressed: onCloseDetail,
-              ),
-          ],
+          title: title,
+          onPrimary: onPrimary,
         ),
       );
+    }
 
-      return useAutoHide
-          ? SizedBox(
-              height: height,
-              child: _AnimatedAppBar(controller: controller, child: appBar))
-          : appBar;
+    return Obx(() {
+      final bool useAutoHide = settings.autoHideAppBarRx;
+      return _buildAppBarContent(
+        context,
+        controller,
+        useAutoHide: useAutoHide,
+        leading: leading,
+        title: title,
+        onPrimary: onPrimary,
+      );
     });
   }
 
@@ -1612,19 +1646,25 @@ class _PostListViewState extends State<PostListView>
                     client.hasSetWhetherUseBackupApi.value &&
                     (!PersistentDataService.isFirstLaunched ||
                         client.isReady.value)) {
+                  final int layoutMode = settings.wideLayoutModeRx;
+                  final bool showWideTabs = settings.showWideTabBarRx;
+                  final bool autoHideAppBar = settings.autoHideAppBarRx;
                   final bool useDockedSidebar =
                       AppResponsive.useDockedSidebar(width);
-                  final bool canSplit = AppResponsive.canUseSplitView(width) &&
-                      settings.wideLayoutModeRx == 0;
-                  final bool showTopTabBar =
-                      useDockedSidebar && settings.showWideTabBarRx;
+                  final bool canSplit =
+                      AppResponsive.canUseSplitView(width) && layoutMode == 0;
+                  final bool showTopTabBar = useDockedSidebar && showWideTabs;
 
                   if (stacks.isSplitViewActive.value != canSplit) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (stacks.isSplitViewActive.value != canSplit) {
-                        stacks.isSplitViewActive.value = canSplit;
-                      }
-                    });
+                    if (_isInitial) {
+                      stacks.isSplitViewActive.value = canSplit;
+                    } else {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (stacks.isSplitViewActive.value != canSplit) {
+                          stacks.isSplitViewActive.value = canSplit;
+                        }
+                      });
+                    }
                   }
 
                   if (_isInitial) {
@@ -1654,7 +1694,7 @@ class _PostListViewState extends State<PostListView>
                   Widget workspaceBody = Column(
                     children: [
                       if (showTopTabBar) const WideTabBar(),
-                      if (!canSplit && !settings.autoHideAppBarRx)
+                      if (!canSplit && !autoHideAppBar)
                         PostListAppBar(
                           useDockedSidebar: useDockedSidebar,
                           hasTopTabBar: showTopTabBar,
@@ -1671,7 +1711,7 @@ class _PostListViewState extends State<PostListView>
                     ],
                   );
 
-                  if (!canSplit && settings.autoHideAppBarRx) {
+                  if (!canSplit && autoHideAppBar) {
                     final effectiveTop = showTopTabBar ? 0.0 : topPadding;
                     workspaceBody = Column(
                       children: [

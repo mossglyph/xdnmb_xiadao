@@ -14,6 +14,9 @@ abstract class AppResponsive {
   /// 单栏模式下串详情舒适阅读最大宽度
   static const double threadMaxReadingWidth = 880.0;
 
+  /// 多列瀑布流模式下列表区域舒适阅读最大总宽度（两侧留白，避免铺满超宽屏导致信息过载）
+  static const double waterfallMaxContentWidth = 1080.0;
+
   /// 设置与二级列表页面的最大居中宽度
   static const double settingsMaxWidth = 760.0;
 
@@ -35,7 +38,7 @@ abstract class AppResponsive {
   static bool isWide(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= splitViewMinWidth;
 
-  /// 计算瀑布流列数
+  /// 计算瀑布流列数（基于居中限宽后的有效宽度，默认控制在 2～3 列，最多不超过 4 列）
   static int waterfallColumns({
     required double availableWidth,
     required double maxCardWidth,
@@ -43,8 +46,11 @@ abstract class AppResponsive {
     if (availableWidth < compactMaxWidth - 40.0) {
       return 1;
     }
-    final safeCardWidth = maxCardWidth.clamp(240.0, 640.0);
-    return (availableWidth / safeCardWidth).floor().clamp(2, 6);
+    final effectiveWidth = availableWidth > waterfallMaxContentWidth
+        ? waterfallMaxContentWidth
+        : availableWidth;
+    final safeCardWidth = maxCardWidth.clamp(260.0, 640.0);
+    return (effectiveWidth / safeCardWidth).floor().clamp(2, 4);
   }
 }
 
