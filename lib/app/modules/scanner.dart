@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -108,18 +109,19 @@ class _QRCodeScannerViewState extends State<QRCodeScannerView> {
           appBar: AppBar(
             title: const Text('扫描饼干二维码'),
             actions: [
-              _ScanImage(onPickImage: (path) async {
-                try {
-                  final barcodes = await _controller.analyzeImage(path);
-                  if (barcodes != null) {
-                    await onDetectBarcodes(barcodes);
-                  } else {
-                    showToast('扫描不到二维码');
+              if (!kIsWeb)
+                _ScanImage(onPickImage: (path) async {
+                  try {
+                    final barcodes = await _controller.analyzeImage(path);
+                    if (barcodes != null) {
+                      await onDetectBarcodes(barcodes);
+                    } else {
+                      showToast('扫描不到二维码');
+                    }
+                  } catch (e) {
+                    showToast('扫描图片里的饼干二维码失败：$e');
                   }
-                } catch (e) {
-                  showToast('扫描图片里的饼干二维码失败：$e');
-                }
-              }),
+                }),
               IconButton(
                 tooltip: '切换闪光灯',
                 onPressed: () {

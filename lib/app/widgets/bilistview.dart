@@ -1,15 +1,18 @@
 import 'dart:async';
 
 import 'package:easy_refresh/easy_refresh.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
 
 import '../data/services/settings.dart';
+import '../data/services/stack.dart';
 import '../data/services/user.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
 import '../utils/exception.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
 import 'listenable.dart';
@@ -525,95 +528,164 @@ class _BiListViewState<T> extends State<BiListView<T>>
     super.dispose();
   }
 
+  Widget _buildPagedSliver({
+    Key? key,
+    required PagingController<int, T> pagingController,
+    required PagedChildBuilderDelegate<T> builderDelegate,
+    required int columns,
+    required double horizontalMargin,
+  }) {
+    final Widget sliver = columns > 1
+        ? PagedSliverMasonryGrid<int, T>.count(
+            key: key,
+            pagingController: pagingController,
+            builderDelegate: builderDelegate,
+            crossAxisCount: columns,
+            crossAxisSpacing: 8.0,
+            mainAxisSpacing: 0.0,
+            showNewPageProgressIndicatorAsGridChild: false,
+            showNewPageErrorIndicatorAsGridChild: false,
+            showNoMoreItemsIndicatorAsGridChild: false,
+          )
+        : PagedSliverList<int, T>(
+            key: key,
+            pagingController: pagingController,
+            builderDelegate: builderDelegate,
+          );
+
+    if (horizontalMargin > 0.0) {
+      return SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: horizontalMargin),
+        sliver: sliver,
+      );
+    }
+    return sliver;
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5.0),
-      child: EasyRefresh.builder(
-        controller: _refreshController,
-        header: _BiListViewRefreshHeader(
-            postListController: widget.postListController, clamping: false),
-        footer: widget.lastPage == null
-            ? const MaterialFooter(clamping: false)
-            : null,
-        onRefresh: () async {
-          if (!_isRefreshing) {
-            await _refresh();
-            _refreshController?.finishRefresh();
-          }
-        },
-        onLoad: (widget.lastPage == null && widget.canLoadMoreAtBottom)
-            ? () async {
-                if (!_isLoading) {
-                  _isLoading = true;
+    final settings = SettingsService.to;
+    final stacks = ControllerStacksService.to;
+    final showDesktopScrollbar = kIsWeb || GetPlatform.isDesktop;
 
-                  try {
-                    await _loadMore();
-                    _refreshController?.finishLoad();
-                  } finally {
-                    _isLoading = false;
+    return LayoutBuilder(
+      builder: (context, constraints) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5.0),
+        child: EasyRefresh.builder(
+          controller: _refreshController,
+          header: _BiListViewRefreshHeader(
+              postListController: widget.postListController, clamping: false),
+          footer: widget.lastPage == null
+              ? const MaterialFooter(clamping: false)
+              : null,
+          onRefresh: () async {
+            if (!_isRefreshing) {
+              await _refresh();
+              _refreshController?.finishRefresh();
+            }
+          },
+          onLoad: (widget.lastPage == null && widget.canLoadMoreAtBottom)
+              ? () async {
+                  if (!_isLoading) {
+                    _isLoading = true;
+
+                    try {
+                      await _loadMore();
+                      _refreshController?.finishLoad();
+                    } finally {
+                      _isLoading = false;
+                    }
                   }
                 }
-              }
-            : null,
-        canRefreshAfterNoMore: true,
-        canLoadAfterNoMore: widget.lastPage == null ? true : false,
-        childBuilder: (context, physics) => Obx(
-          () => Scrollable(
-            controller: _scrollController,
-            physics: _isOutOfBoundary.value
-                ? physics
-                : const ClampingScrollPhysics(
-                    parent: RangeMaintainingScrollPhysics()),
-            viewportBuilder: (context, position) => Viewport(
-              offset: position,
-              center: _downKey,
-              slivers: [
-                const SliverToBoxAdapter(child: _BiListViewHeader()),
-                if (_initialPage > 1)
-                  PagedSliverList(
-                    key: _upKey,
-                    pagingController: _pagingUpController!,
+              : null,
+          canRefreshAfterNoMore: true,
+          canLoadAfterNoMore: widget.lastPage == null ? true : false,
+          childBuilder: (context, physics) => Obx(() {
+            final availableWidth = constraints.maxWidth - 10.0;
+            final isThread = widget.postListController.isThreadType;
+            final useWaterfall = !isThread &&
+                !stacks.isSplitViewActive.value &&
+                settings.wideLayoutModeRx == 1;
+            final int columns = useWaterfall
+                ? AppResponsive.waterfallColumns(
+                    availableWidth: availableWidth,
+                    maxCardWidth: settings.waterfallMaxCardWidthRx,
+                  )
+                : 1;
+            final double horizontalMargin = (columns == 1 &&
+                    isThread &&
+                    !stacks.isSplitViewActive.value &&
+                    availableWidth > AppResponsive.threadMaxReadingWidth + 16.0)
+                ? (availableWidth - AppResponsive.threadMaxReadingWidth) / 2.0
+                : 0.0;
+
+            final Widget scrollable = Scrollable(
+              controller: _scrollController,
+              physics: _isOutOfBoundary.value
+                  ? physics
+                  : const ClampingScrollPhysics(
+                      parent: RangeMaintainingScrollPhysics()),
+              viewportBuilder: (context, position) => Viewport(
+                offset: position,
+                center: _downKey,
+                slivers: [
+                  const SliverToBoxAdapter(child: _BiListViewHeader()),
+                  if (_initialPage > 1)
+                    _buildPagedSliver(
+                      key: _upKey,
+                      pagingController: _pagingUpController!,
+                      columns: columns,
+                      horizontalMargin: horizontalMargin,
+                      builderDelegate: PagedChildBuilderDelegate<T>(
+                        itemBuilder: _itemBuilder,
+                        firstPageErrorIndicatorBuilder: (context) =>
+                            _errorWidgetBuilder(
+                                isPagingUp: true, isAtCenter: true),
+                        newPageErrorIndicatorBuilder: (context) =>
+                            _errorWidgetBuilder(isPagingUp: true),
+                        firstPageProgressIndicatorBuilder: (context) =>
+                            const LoadingIndicator(),
+                        newPageProgressIndicatorBuilder: (context) =>
+                            const _MinHeightIndicator(
+                                child: TopCenterLoadingText()),
+                        noItemsFoundIndicatorBuilder: (context) =>
+                            const SizedBox.shrink(),
+                      ),
+                    ),
+                  _buildPagedSliver(
+                    key: _downKey,
+                    pagingController: _pagingDownController!,
+                    columns: columns,
+                    horizontalMargin: horizontalMargin,
                     builderDelegate: PagedChildBuilderDelegate<T>(
                       itemBuilder: _itemBuilder,
                       firstPageErrorIndicatorBuilder: (context) =>
                           _errorWidgetBuilder(
-                              isPagingUp: true, isAtCenter: true),
+                              isPagingUp: false, isAtCenter: true),
                       newPageErrorIndicatorBuilder: (context) =>
-                          _errorWidgetBuilder(isPagingUp: true),
+                          _errorWidgetBuilder(isPagingUp: false),
                       firstPageProgressIndicatorBuilder: (context) =>
                           const LoadingIndicator(),
                       newPageProgressIndicatorBuilder: (context) =>
                           const _MinHeightIndicator(
                               child: TopCenterLoadingText()),
-                      noItemsFoundIndicatorBuilder: (context) =>
-                          const SizedBox.shrink(),
+                      noItemsFoundIndicatorBuilder: widget.noItemsFoundBuilder,
+                      noMoreItemsIndicatorBuilder: _noMoreItems,
                     ),
                   ),
-                PagedSliverList(
-                  key: _downKey,
-                  pagingController: _pagingDownController!,
-                  builderDelegate: PagedChildBuilderDelegate<T>(
-                    itemBuilder: _itemBuilder,
-                    firstPageErrorIndicatorBuilder: (context) =>
-                        _errorWidgetBuilder(
-                            isPagingUp: false, isAtCenter: true),
-                    newPageErrorIndicatorBuilder: (context) =>
-                        _errorWidgetBuilder(isPagingUp: false),
-                    firstPageProgressIndicatorBuilder: (context) =>
-                        const LoadingIndicator(),
-                    newPageProgressIndicatorBuilder: (context) =>
-                        const _MinHeightIndicator(
-                            child: TopCenterLoadingText()),
-                    noItemsFoundIndicatorBuilder: widget.noItemsFoundBuilder,
-                    noMoreItemsIndicatorBuilder: _noMoreItems,
-                  ),
-                ),
-              ],
-            ),
-          ),
+                ],
+              ),
+            );
+
+            return showDesktopScrollbar
+                ? Scrollbar(
+                    controller: _scrollController,
+                    child: scrollable,
+                  )
+                : scrollable;
+          }),
         ),
       ),
     );

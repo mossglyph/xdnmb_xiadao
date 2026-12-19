@@ -1,12 +1,17 @@
 import 'dart:collection';
-import 'dart:io';
 
-import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart';
 
-import 'directory.dart';
-import 'time.dart';
+import 'backup_web.dart' if (dart.library.io) 'backup_io.dart' as platform;
+
+class ExtractedBackupDir {
+  final String path;
+  final Future<void> Function() _cleanup;
+
+  const ExtractedBackupDir(this.path, this._cleanup);
+
+  Future<void> dispose() => _cleanup();
+}
 
 abstract class BackupRestoreBase {
   final ValueNotifier<double> _progressListenable = ValueNotifier(0.0);
@@ -15,13 +20,10 @@ abstract class BackupRestoreBase {
 
   String? get subTitle => null;
 
-  /// 进度为 0.0 到 1.0 的数字
   ValueListenable<double> get progressListenable => _progressListenable;
 
-  /// 返回 0.0 到 1.0 的数字
   double get progress => _progressListenable.value.clamp(0.0, 1.0);
 
-  /// 设置进度
   set progress(double progress) =>
       _progressListenable.value = progress.clamp(0.0, 1.0);
 
@@ -32,37 +34,14 @@ abstract class BackupData extends BackupRestoreBase {
   static bool isBackup = false;
 
   static Future<String> backupData(String saveDir, List<BackupData> list,
-      ValueSetter<int> setCompleteNum) async {
-    final directory = await getBackupTempDirectory();
-    final filename = join(saveDir, 'xdnmb_backup_${filenameFromTime()}.zip');
-
-    try {
-      for (var i = 0; i < list.length; i++) {
-        setCompleteNum(i);
-
-        debugPrint('正在备份 ${list[i].title}');
-        await list[i].backup(directory.path);
-      }
-
-      final encoder = ZipFileEncoder();
-      encoder.zipDirectory(directory, filename: filename, followLinks: false);
-    } catch (e) {
-      rethrow;
-    } finally {
-      isBackup = true;
-      await directory.delete(recursive: true);
-    }
-
-    setCompleteNum(list.length);
-    return filename;
-  }
+          ValueSetter<int> setCompleteNum) =>
+      platform.runNativeBackupData(saveDir, list, setCompleteNum);
 
   Future<void> backup(String dir);
 
   BackupData();
 }
 
-/// 子类的构造器必须是 const
 abstract class CommonRestoreOperator {
   const CommonRestoreOperator();
 
@@ -74,12 +53,8 @@ abstract class CommonRestoreOperator {
 abstract class RestoreData extends BackupRestoreBase {
   static bool isRestored = false;
 
-  static Future<Directory> unzipBackupFile(String backupFile) async {
-    final directory = await getBackupTempDirectory();
-    await extractFileToDisk(backupFile, directory.path);
-
-    return directory;
-  }
+  static Future<ExtractedBackupDir> unzipBackupFile(String backupFile) =>
+      platform.unzipNativeBackupFile(backupFile);
 
   static Future<List<(RestoreData, Object)>> restoreData(String backupDir,
       List<RestoreData> list, ValueSetter<int> setCompleteNum) async {
@@ -108,8 +83,6 @@ abstract class RestoreData extends BackupRestoreBase {
       setCompleteNum(list.length);
 
       return errors;
-    } catch (e) {
-      rethrow;
     } finally {
       isRestored = true;
       for (final operator in operatorSet) {

@@ -1,7 +1,6 @@
-import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:get/get.dart';
@@ -20,7 +19,7 @@ import 'app/utils/theme.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await _addCert();
+  await addPlatformCerts();
   await XdnmbHttpClient.setUserAgent();
 
   await getDatabasePath();
@@ -38,14 +37,29 @@ void main() async {
   runApp(const _XdnmbApp());
 }
 
+/// 跨平台滚动行为，同时支持触屏、鼠标拖拽、触控板与手写笔
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.unknown,
+      };
+}
+
 /// xdnmb 应用
 class _XdnmbApp extends StatelessWidget {
-  // ignore: unused_element
   const _XdnmbApp();
 
   @override
   Widget build(BuildContext context) => GetMaterialApp(
         title: '霞岛EX',
+        scrollBehavior: const AppScrollBehavior(),
         initialBinding: servicesBindings(),
         initialRoute: AppRoutes.home,
         onGenerateInitialRoutes: (initialRoute) =>
@@ -76,16 +90,4 @@ class _XdnmbApp extends StatelessWidget {
         ],
         debugShowCheckedModeBanner: false,
       );
-}
-
-/// 添加 Let’s Encrypt 的证书
-///
-/// Let’s Encrypt 的旧证书过期导致部分旧设备无法访问 X 岛链接
-Future<void> _addCert() async {
-  final x1 = await PlatformAssetBundle().load('assets/ca/isrgrootx1.pem');
-  SecurityContext.defaultContext
-      .setTrustedCertificatesBytes(x1.buffer.asInt8List());
-  final x2 = await PlatformAssetBundle().load('assets/ca/isrg-root-x2.pem');
-  SecurityContext.defaultContext
-      .setTrustedCertificatesBytes(x2.buffer.asInt8List());
 }

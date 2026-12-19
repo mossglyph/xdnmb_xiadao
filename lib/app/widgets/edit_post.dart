@@ -1,9 +1,9 @@
 import 'dart:collection';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:align_positioned/align_positioned.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -24,6 +24,7 @@ import '../data/services/forum.dart';
 import '../data/services/image.dart';
 import '../data/services/persistent.dart';
 import '../data/services/settings.dart';
+import '../data/services/stack.dart';
 import '../data/services/user.dart';
 import '../data/services/xdnmb_client.dart';
 import '../modules/edit_post.dart';
@@ -38,6 +39,7 @@ import '../utils/history.dart';
 import '../utils/icons.dart';
 import '../utils/image.dart';
 import '../utils/padding.dart';
+import '../utils/platform_file.dart';
 import '../utils/text.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
@@ -450,8 +452,9 @@ class _ImageState extends State<_Image> {
     _imageHeight = image.image.height;
   }
 
-  void _setReadImageFile() => _readImageFile =
-      widget.imageData == null ? File(widget.imagePath!).readAsBytes() : null;
+  void _setReadImageFile() => _readImageFile = widget.imageData == null
+      ? readLocalFileBytes(widget.imagePath!)
+      : null;
 
   Widget _memoryImage(Uint8List imageData) {
     _imageProvider = MemoryImage(imageData);
@@ -1215,14 +1218,14 @@ class _Post extends StatelessWidget {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => IconButton(
-        onPressed: () async {
-          final user = UserService.to;
+  Future<void> _submit() async {
+    final user = UserService.to;
 
-          final controller = PostListController.get();
+    final controller = ControllerStacksService.to
+            .findMatchingController(postList, forumId: forumId) ??
+        PostListController.get();
 
-          if (user.hasPostCookie) {
+    if (user.hasPostCookie) {
             if (forumId != null) {
               final postListType = postList.postListType;
 
@@ -1396,9 +1399,19 @@ class _Post extends StatelessWidget {
           } else {
             showToast('发串需要饼干，请在设置里领取饼干');
           }
-        },
-        icon: const Icon(Icons.send),
-      );
+  }
+
+  static VoidCallback? _activeSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    _activeSubmit = _submit;
+    return IconButton(
+      tooltip: '发送 (Ctrl+Enter)',
+      onPressed: _submit,
+      icon: const Icon(Icons.send),
+    );
+  }
 }
 
 class _EditEmoticon extends StatefulWidget {
@@ -2112,10 +2125,10 @@ class _EditPostState extends State<EditPost> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Flexible(child: _ShowEmoticon(_showEmoticon)),
-                Flexible(child: PickImage(onPickImage: (path) {
-                  debugPrint('image path: $path');
-                  _imagePath.value = path;
-                  _imageData.value = null;
+                Flexible(child: PickImageBytes(onPickImage: (picked) {
+                  debugPrint('picked image: ${picked.name}');
+                  _imagePath.value = picked.path;
+                  _imageData.value = picked.bytes;
                 })),
                 Flexible(child: _Dice(onDice: _insertText)),
                 Flexible(
@@ -2260,8 +2273,15 @@ class _EditPostState extends State<EditPost> {
     final data = PersistentDataService.to;
     final size = MediaQuery.sizeOf(context);
 
-    return ValueListenableBuilder<double>(
-      valueListenable: data.bottomHeight,
+    return CallbackShortcuts(
+      bindings: <ShortcutActivator, VoidCallback>{
+        const SingleActivator(LogicalKeyboardKey.enter, control: true): () =>
+            _Post._activeSubmit?.call(),
+        const SingleActivator(LogicalKeyboardKey.enter, meta: true): () =>
+            _Post._activeSubmit?.call(),
+      },
+      child: ValueListenableBuilder<double>(
+        valueListenable: data.bottomHeight,
       builder: (context, value, child) => Obx(() {
         final viewPadding = getViewPadding(context);
         final padding = getPadding(context);
@@ -2299,6 +2319,7 @@ class _EditPostState extends State<EditPost> {
           ],
         );
       }),
+      ),
     );
   }
 }
@@ -2315,7 +2336,10 @@ TextEditingController _initController(String? text) {
 Future<String?> _getDeviceInfo() async {
   final deviceInfo = DeviceInfoPlugin();
 
-  if (GetPlatform.isAndroid) {
+  if (kIsWeb) {
+    final info = await deviceInfo.webBrowserInfo;
+    return 'Web ${info.browserName.name} ${info.platform ?? ''}';
+  } else if (GetPlatform.isAndroid) {
     final info = await deviceInfo.androidInfo;
     final version = info.version;
 

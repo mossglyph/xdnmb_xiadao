@@ -1,16 +1,15 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:system_info2/system_info2.dart';
 import 'package:version/version.dart';
 
 import '../../utils/http_client.dart';
 import '../../utils/toast.dart';
 import '../../utils/url.dart';
 import '../../widgets/dialog.dart';
+import 'version_arch.dart';
 
 class CheckAppVersionService extends GetxService {
   static final CheckAppVersionService to = Get.find<CheckAppVersionService>();
@@ -26,7 +25,7 @@ class CheckAppVersionService extends GetxService {
   bool isReady = false;
 
   Future<void> _getLatestVersion() async {
-    if (!GetPlatform.isIOS) {
+    if (!kIsWeb && !GetPlatform.isIOS) {
       try {
         final response =
             await XdnmbHttpClient().get(Uri.parse(Urls.appLatestVersion));
@@ -52,7 +51,7 @@ class CheckAppVersionService extends GetxService {
   }
 
   Future<void> checkAppVersion() async {
-    if (!GetPlatform.isIOS) {
+    if (!kIsWeb && !GetPlatform.isIOS) {
       while (!isReady) {
         debugPrint('正在等待获取应用最新版本');
         await Future.delayed(const Duration(milliseconds: 500));
@@ -71,28 +70,9 @@ class CheckAppVersionService extends GetxService {
             }
           }
 
-          if (GetPlatform.isLinux ||
-              GetPlatform.isMacOS ||
-              GetPlatform.isWindows) {
-            _showUpdateDialog(Urls.appLatestRelease);
-          } else if (GetPlatform.isAndroid) {
-            switch (SysInfo.kernelArchitecture) {
-              case ProcessorArchitecture.x86_64:
-                _showUpdateDialog(Urls.appX8664Apk);
-                break;
-              case ProcessorArchitecture.arm:
-                _showUpdateDialog(Urls.appArmeabiv7aApk);
-                break;
-              case ProcessorArchitecture.arm64:
-                _showUpdateDialog(Urls.appArm64Apk);
-                break;
-              default:
-                debugPrint(
-                    '可能不支持下载更新的 Android CPU 架构：${SysInfo.kernelArchitecture}');
-                _showUpdateDialog(Urls.appFullApk);
-            }
-          } else {
-            debugPrint('不支持下载更新的平台：${Platform.operatingSystem}');
+          final updateUrl = resolvePlatformUpdateUrl();
+          if (updateUrl != null) {
+            _showUpdateDialog(updateUrl);
           }
         }
       } catch (e) {
@@ -102,6 +82,10 @@ class CheckAppVersionService extends GetxService {
   }
 
   Future<void> checkUpdate() async {
+    if (kIsWeb) {
+      showToast('网页端无需手动检查安装包更新，刷新页面即可加载部署的新版本');
+      return;
+    }
     if (!GetPlatform.isIOS &&
         (_lastCheckUpdate == null ||
             DateTime.now().difference(_lastCheckUpdate!) >=

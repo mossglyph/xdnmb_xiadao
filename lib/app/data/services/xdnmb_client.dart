@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide Image;
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
@@ -186,6 +186,17 @@ class XdnmbClientService extends GetxService {
     PersistentDataService.to.updateForumListTime = DateTime.now();
   }
 
+  /// 修改反向代理配置后重新同步链接与版块列表
+  Future<void> reloadNetwork() async {
+    try {
+      await client.updateUrls();
+      await _updateForumList();
+      showToast('已更新网络配置并刷新版块列表');
+    } catch (e) {
+      showToast('通过当前网络配置连接失败：${exceptionMessage(e)}');
+    }
+  }
+
   @override
   void onReady() async {
     super.onReady();
@@ -212,20 +223,20 @@ class XdnmbClientService extends GetxService {
       debugPrint('开始获取 X 岛公告');
 
       Notice? notice;
+      const maxNoticeRetries = kIsWeb ? 1 : 3;
       if (PersistentDataService.isFirstLaunched) {
-        // 首次启动应用尝试循环 5 次获取公告
-        for (var i = 0; i < 5; i++) {
-          debugPrint('正在循环获取 X 岛公告');
+        for (var i = 0; i < maxNoticeRetries; i++) {
+          debugPrint('正在获取 X 岛公告');
 
           try {
             notice = await client.getNotice();
             break;
           } catch (e) {
-            if (i == 4) {
+            if (i == maxNoticeRetries - 1) {
               rethrow;
             }
             debugPrint('获取 X 岛公告失败：${exceptionMessage(e)}');
-            await Future.delayed(const Duration(seconds: 5));
+            await Future.delayed(const Duration(seconds: 2));
           }
         }
       } else {
@@ -260,16 +271,19 @@ class XdnmbClientService extends GetxService {
       debugPrint('开始更新 X 岛版块列表');
 
       if (PersistentDataService.isFirstLaunched) {
-        // 首次启动应用必须获取到版块列表
-        while (true) {
-          debugPrint('正在循环获取 X 岛版块列表');
+        const maxForumRetries = kIsWeb ? 2 : 3;
+        for (var i = 0; i < maxForumRetries; i++) {
+          debugPrint('正在获取 X 岛版块列表 (${i + 1}/$maxForumRetries)');
 
           try {
             await _updateForumList();
             break;
           } catch (e) {
             debugPrint('获取 X 岛版块列表失败：${exceptionMessage(e)}');
-            await Future.delayed(const Duration(seconds: 5));
+            if (i == maxForumRetries - 1) {
+              rethrow;
+            }
+            await Future.delayed(const Duration(seconds: 2));
           }
         }
       } else if (data.updateForumListTime != null) {
@@ -288,9 +302,11 @@ class XdnmbClientService extends GetxService {
       debugPrint('更新 X 岛版块列表成功');
     } catch (e) {
       // 失败的话确保下次启动会更新版块列表
-      data.updateForumListTime == null;
+      data.updateForumListTime = null;
       // autocorrect: false
-      showToast('更新X岛版块列表失败：${exceptionMessage(e)}');
+      showToast(kIsWeb
+          ? '更新X岛版块列表失败，请在 设置->高级设置->网络设置 检查反代地址'
+          : '更新X岛版块列表失败：${exceptionMessage(e)}');
       // autocorrect: true
     }
 

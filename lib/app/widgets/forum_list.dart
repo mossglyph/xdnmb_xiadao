@@ -146,34 +146,39 @@ class ForumList extends StatelessWidget {
 
             final forum = forums.displayedForum(index);
             if (forum != null) {
-              final Widget forumWidget = ListTile(
-                key: ValueKey<PostList>(PostList.fromForumData(forum)),
-                onTap: () {
-                  if (!controller.isForumType || forumId != forum.id) {
-                    if (forum.isTimeline) {
-                      AppRoutes.toTimeline(timelineId: forum.id);
-                    } else {
-                      AppRoutes.toForum(forumId: forum.id);
-                    }
-                  }
-
+              Future<void> openForumMenu() async {
+                if (await Get.dialog<bool>(_Dialog(forum: forum)) ?? false) {
                   onTapEnd();
-                },
-                onLongPress: () async {
-                  if (await Get.dialog<bool>(_Dialog(forum: forum)) ?? false) {
+                }
+              }
+
+              final Widget forumWidget = GestureDetector(
+                key: ValueKey<PostList>(PostList.fromForumData(forum)),
+                onSecondaryTap: openForumMenu,
+                child: ListTile(
+                  onTap: () {
+                    if (!controller.isForumType || forumId != forum.id) {
+                      if (forum.isTimeline) {
+                        AppRoutes.toTimeline(timelineId: forum.id);
+                      } else {
+                        AppRoutes.toForum(forumId: forum.id);
+                      }
+                    }
+
                     onTapEnd();
-                  }
-                },
-                tileColor:
-                    (forumId == forum.id && isTimeline == forum.isTimeline)
-                        ? theme.focusColor
-                        : null,
-                title: ForumName(
-                  forumId: forum.id,
-                  isTimeline: forum.isTimeline,
-                  isDeprecated: forum.isDeprecated,
-                  maxLines: 1,
-                  forumNameCache: ForumNameStyle.bodyLarge,
+                  },
+                  onLongPress: openForumMenu,
+                  tileColor:
+                      (forumId == forum.id && isTimeline == forum.isTimeline)
+                          ? theme.focusColor
+                          : null,
+                  title: ForumName(
+                    forumId: forum.id,
+                    isTimeline: forum.isTimeline,
+                    isDeprecated: forum.isDeprecated,
+                    maxLines: 1,
+                    forumNameCache: ForumNameStyle.bodyLarge,
+                  ),
                 ),
               );
 

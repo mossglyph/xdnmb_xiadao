@@ -1,8 +1,10 @@
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:xdnmb_api/xdnmb_api.dart' hide Image;
 
@@ -25,7 +27,7 @@ class _TopOverlay extends StatelessWidget {
 
   final String? poUserHash;
 
-  final RxBool _isShown = false.obs;
+  final RxBool _isShown = (kIsWeb || GetPlatform.isDesktop).obs;
 
   _TopOverlay(
       // ignore: unused_element
@@ -94,7 +96,7 @@ class _BottomOverlay extends StatelessWidget {
 
   final Size size;
 
-  final RxBool _isShown = false.obs;
+  final RxBool _isShown = (kIsWeb || GetPlatform.isDesktop).obs;
 
   _BottomOverlay(
       // ignore: unused_element
@@ -480,6 +482,29 @@ class _ImageState extends State<_Image>
 
       _isLimitMovement = false;
     }
+  }
+
+  void _wheelZoom(double x, double y, double scrollDeltaY) {
+    if (_animationController.isAnimating) {
+      _stopAnimate();
+    }
+    final translation = _transformationController.value.getTranslation();
+    final scale = _transformationController.value.getMaxScaleOnAxis();
+    final rawFactor = scrollDeltaY < 0 ? 1.18 : (1.0 / 1.18);
+    final nextScale = (scale * rawFactor).clamp(1.0, 25.0);
+    final factor = nextScale / scale;
+    if ((factor - 1.0).abs() < 1e-4) return;
+
+    _transformationController.value = _transformationController.value.clone()
+      ..rotateZ(-pi * 0.5 * _quarterTurns)
+      ..translate(
+        (1.0 - factor) * (x - translation.x) / scale,
+        (1.0 - factor) * (y - translation.y) / scale,
+      )
+      ..scale(factor, factor)
+      ..rotateZ(pi * 0.5 * _quarterTurns);
+    _toScaleUp = nextScale < 1.5;
+    _isLimitMovement = false;
   }
 
   void _resetPosition() {
@@ -881,12 +906,19 @@ class _ImageState extends State<_Image>
     }
 
     // TODO: 修复小图片返回时的放大现象
+    final topPadding = MediaQuery.paddingOf(context).top;
     return SizedBox.expand(
-      child: GestureDetector(
-        onDoubleTapDown: (details) =>
-            _onDoubleTapDown(details, MediaQuery.paddingOf(context).top),
-        onDoubleTap: _onDoubleTap,
-        onLongPress: widget.canShowDialog
+      child: Listener(
+        onPointerSignal: (event) {
+          if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
+            final local = event.position - Offset(0, topPadding);
+            _wheelZoom(local.dx, local.dy, event.scrollDelta.dy);
+          }
+        },
+        child: GestureDetector(
+          onDoubleTapDown: (details) => _onDoubleTapDown(details, topPadding),
+          onDoubleTap: _onDoubleTap,
+          onLongPress: widget.canShowDialog
             ? () {
                 widget.hideOverlay();
                 Get.dialog(
@@ -942,6 +974,7 @@ class _ImageState extends State<_Image>
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -1094,7 +1127,7 @@ class ImageView extends StatelessWidget {
                 Size(constraints.maxWidth, constraints.maxHeight - topPadding);
 
             return Obx(() {
-              _controller._isShowOverlay = false;
+              _controller._isShowOverlay = kIsWeb || GetPlatform.isDesktop;
 
               _controller._topOverlay = _controller.post.value != null
                   ? _TopOverlay(
@@ -1117,14 +1150,13 @@ class ImageView extends StatelessWidget {
                   ? CachedNetworkImage(
                       imageUrl: _controller.post.value!.thumbImageUrl!,
                       cacheKey: _controller.post.value!.thumbImageKey!,
-                      cacheManager: XdnmbImageCacheManager(),
+                      cacheManager: xdnmbImageCacheManagerOrNull,
                       errorWidget: (context, url, error) =>
                           loadingImageErrorBuilder(context, url, error,
                               showError: false),
-                      imageBuilder: (context, imageProvider) =>
-                          _Image<CachedNetworkImageProvider>(
+                      imageBuilder: (context, imageProvider) => _Image<Object>(
                         heroTag: _controller.heroTag,
-                        provider: imageProvider as CachedNetworkImageProvider,
+                        provider: imageProvider,
                         onOpacity: _setOpacity,
                         hideOverlay: _hideOverlay,
                         size: size,
@@ -1134,8 +1166,44 @@ class ImageView extends StatelessWidget {
                     )
                   : null;
 
-              return Scaffold(
-                backgroundColor: Colors.transparent,
+              return CallbackShortcuts(
+                bindings: <ShortcutActivator, VoidCallback>{
+                  const SingleActivator(LogicalKeyboardKey.escape): () {
+                    _hideOverlay();
+                    Get.maybePop();
+                  },
+                  const SingleActivator(LogicalKeyboardKey.equal): () {
+                    final half = size * 0.5;
+                    _imageKey.currentState
+                        ?._animateScaleUp(half.width, half.height);
+                  },
+                  const SingleActivator(LogicalKeyboardKey.numpadAdd): () {
+                    final half = size * 0.5;
+                    _imageKey.currentState
+                        ?._animateScaleUp(half.width, half.height);
+                  },
+                  const SingleActivator(LogicalKeyboardKey.minus): () {
+                    final half = size * 0.5;
+                    _imageKey.currentState
+                        ?._animateScaleDown(half.width, half.height);
+                  },
+                  const SingleActivator(LogicalKeyboardKey.numpadSubtract): () {
+                    final half = size * 0.5;
+                    _imageKey.currentState
+                        ?._animateScaleDown(half.width, half.height);
+                  },
+                  const SingleActivator(LogicalKeyboardKey.keyR): () {
+                    _imageKey.currentState?._rotate();
+                  },
+                  const SingleActivator(LogicalKeyboardKey.keyS, control: true):
+                      _saveImage,
+                  const SingleActivator(LogicalKeyboardKey.keyS, meta: true):
+                      _saveImage,
+                },
+                child: Focus(
+                  autofocus: true,
+                  child: Scaffold(
+                    backgroundColor: Colors.transparent,
                 body: Stack(
                   children: [
                     Padding(
@@ -1152,7 +1220,7 @@ class ImageView extends StatelessWidget {
                             ? CachedNetworkImage(
                                 imageUrl: _controller.post.value!.imageUrl!,
                                 cacheKey: _controller.post.value!.imageKey!,
-                                cacheManager: XdnmbImageCacheManager(),
+                                cacheManager: xdnmbImageCacheManagerOrNull,
                                 progressIndicatorBuilder:
                                     (context, url, progress) => Stack(
                                   children: [
@@ -1188,11 +1256,10 @@ class ImageView extends StatelessWidget {
                                 imageBuilder: (context, imageProvider) {
                                   isLoaded.value = true;
 
-                                  return _Image<CachedNetworkImageProvider>(
+                                  return _Image<Object>(
                                     key: _imageKey,
                                     heroTag: _controller.heroTag,
-                                    provider: imageProvider
-                                        as CachedNetworkImageProvider,
+                                    provider: imageProvider,
                                     onOpacity: _setOpacity,
                                     hideOverlay: _hideOverlay,
                                     canShowDialog: true,
@@ -1229,6 +1296,8 @@ class ImageView extends StatelessWidget {
                       _controller._bottomOverlay!,
                   ],
                 ),
+              ),
+              ),
               );
             });
           }),

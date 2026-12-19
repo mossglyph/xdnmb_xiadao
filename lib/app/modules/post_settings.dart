@@ -4,6 +4,7 @@ import 'package:xdnmb_api/xdnmb_api.dart';
 
 import '../data/services/settings.dart';
 import '../utils/extensions.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../widgets/dialog.dart';
 import '../widgets/post.dart';
@@ -264,8 +265,9 @@ class PostFontSettingsView extends GetView<PostFontSettingsController> {
           title: const Text('串字体设置'),
           actions: [_Confirm(controller)],
         ),
-        body: LayoutBuilder(
-          builder: (context, constraints) => Column(
+        body: ResponsivePageBody(
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
             children: [
               Obx(
                 () => ConstrainedBox(
@@ -361,6 +363,7 @@ class PostFontSettingsView extends GetView<PostFontSettingsController> {
                 ),
               ),
             ],
+          ),
           ),
         ),
       );

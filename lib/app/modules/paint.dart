@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -256,12 +255,8 @@ class PaintView extends GetView<PaintController> {
             appBar: AppBar(
               title: const Text('涂鸦'),
               actions: [
-                PickImage(onPickImage: (path) async {
-                  try {
-                    controller.image.value = await File(path).readAsBytes();
-                  } catch (e) {
-                    showToast('读取图片出错：$e');
-                  }
+                PickImageBytes(onPickImage: (picked) {
+                  controller.image.value = picked.bytes;
                 }),
                 _SaveImage(saveImage: _saveImage),
                 if (controller.canReturnImageData)

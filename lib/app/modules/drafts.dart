@@ -7,6 +7,7 @@ import 'package:screenshot/screenshot.dart';
 
 import '../data/models/draft.dart';
 import '../data/services/draft.dart';
+import '../utils/responsive.dart';
 import '../utils/toast.dart';
 import '../utils/theme.dart';
 import '../widgets/dialog.dart';
@@ -148,6 +149,6 @@ class PostDraftsView extends StatelessWidget {
           title: const Text('草稿'),
           actions: const [_PopupMenuButton()],
         ),
-        body: const _DraftList(),
+        body: const ResponsivePageBody(child: _DraftList()),
       );
 }

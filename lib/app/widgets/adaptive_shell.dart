@@ -1,0 +1,637 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+
+import '../data/models/controller.dart';
+import '../data/services/settings.dart';
+import '../data/services/stack.dart';
+import '../data/services/xdnmb_client.dart';
+import '../modules/post_list.dart';
+import '../routes/routes.dart';
+import '../utils/extensions.dart';
+import '../utils/navigation.dart';
+import '../utils/theme.dart';
+import 'buttons.dart';
+import 'feed.dart';
+import 'forum.dart';
+import 'forum_list.dart';
+import 'forum_name.dart';
+import 'history.dart';
+import 'listenable.dart';
+import 'tab_list.dart';
+import 'tag.dart';
+import 'tagged.dart';
+import 'thread.dart';
+
+/// 宽屏（安卓平板横屏 / 桌面端 / 宽屏 H5）常驻可折叠左侧导航栏
+class WideSidebar extends StatefulWidget {
+  const WideSidebar({super.key});
+
+  @override
+  State<WideSidebar> createState() => _WideSidebarState();
+}
+
+class _WideSidebarState extends State<WideSidebar> {
+  /// 0: 版块列表, 1: 标签页列表
+  int _sectionIndex = 0;
+
+  void _openNewDefaultTab() {
+    final settings = SettingsService.to;
+    openNewTab(ForumTypeController.fromForumData(forum: settings.initialForum));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = SettingsService.to;
+    final client = XdnmbClientService.to;
+    final theme = Theme.of(context);
+    final topPadding = MediaQuery.paddingOf(context).top;
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final appBarBg =
+        theme.appBarTheme.backgroundColor ?? theme.colorScheme.primary;
+    final onAppBar =
+        theme.appBarTheme.foregroundColor ?? theme.colorScheme.onPrimary;
+
+    return Obx(() {
+      final expanded = settings.wideSidebarExpandedRx;
+
+      if (!expanded) {
+        return Material(
+          color: theme.cardColor,
+          child: Container(
+            width: 56.0,
+            decoration: BoxDecoration(
+              border: Border(
+                right: BorderSide(
+                  color: theme.dividerColor.withValues(alpha: 0.35),
+                  width: 1.0,
+                ),
+              ),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  height: PostListAppBar.height + topPadding,
+                  padding: EdgeInsets.only(top: topPadding),
+                  color: appBarBg,
+                  alignment: Alignment.center,
+                  child: IconButton(
+                    tooltip: '展开侧边栏',
+                    icon: Icon(Icons.menu, color: onAppBar),
+                    onPressed: () => settings.wideSidebarExpanded = true,
+                  ),
+                ),
+                const SizedBox(height: 6.0),
+                IconButton(
+                  tooltip: '版块列表',
+                  icon: const Icon(Icons.dashboard_outlined),
+                  onPressed: () {
+                    setState(() => _sectionIndex = 0);
+                    settings.wideSidebarExpanded = true;
+                  },
+                ),
+                IconButton(
+                  tooltip: '标签页列表',
+                  icon: const Icon(Icons.tab_outlined),
+                  onPressed: () {
+                    setState(() => _sectionIndex = 1);
+                    settings.wideSidebarExpanded = true;
+                  },
+                ),
+                IconButton(
+                  tooltip: '新建标签页',
+                  icon: const Icon(Icons.add_box_outlined),
+                  onPressed: _openNewDefaultTab,
+                ),
+                const Spacer(),
+                const SearchButton(),
+                const HistoryButton(),
+                const FeedButton(),
+                IconButton(
+                  tooltip: Get.isDarkMode ? '切换日间模式' : '切换黑夜模式',
+                  icon: Icon(
+                    Get.isDarkMode
+                        ? Icons.wb_sunny_outlined
+                        : Icons.dark_mode_outlined,
+                  ),
+                  onPressed: () => settings.isDarkMode = !settings.isDarkMode,
+                ),
+                const SettingsButton(),
+                SizedBox(height: bottomPadding > 0 ? bottomPadding : 8.0),
+              ],
+            ),
+          ),
+        );
+      }
+
+      return Material(
+        color: theme.cardColor,
+        child: Container(
+          width: 248.0,
+          decoration: BoxDecoration(
+            border: Border(
+              right: BorderSide(
+                color: theme.dividerColor.withValues(alpha: 0.35),
+                width: 1.0,
+              ),
+            ),
+          ),
+          child: Column(
+            children: [
+              Container(
+                height: PostListAppBar.height + topPadding,
+                padding: EdgeInsets.only(
+                    top: topPadding, left: 10.0, right: 4.0),
+                color: appBarBg,
+                child: Row(
+                  children: [
+                    Text(
+                      '霞岛EX',
+                      style: (theme.appBarTheme.titleTextStyle ??
+                              theme.textTheme.titleMedium)
+                          ?.apply(color: onAppBar),
+                    ),
+                    const Spacer(),
+                    const DarkModeButton(),
+                    SearchButton(iconColor: onAppBar),
+                    SettingsButton(iconColor: onAppBar),
+                    IconButton(
+                      tooltip: '收起侧边栏',
+                      icon: Icon(Icons.menu_open, color: onAppBar),
+                      onPressed: () => settings.wideSidebarExpanded = false,
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8.0, vertical: 6.0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        style: const ButtonStyle(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        segments: const [
+                          ButtonSegment<int>(
+                            value: 0,
+                            label: Text('版块'),
+                            icon: Icon(Icons.forum_outlined, size: 16.0),
+                          ),
+                          ButtonSegment<int>(
+                            value: 1,
+                            label: Text('标签页'),
+                            icon: Icon(Icons.tab_outlined, size: 16.0),
+                          ),
+                        ],
+                        selected: {_sectionIndex},
+                        onSelectionChanged: (selection) {
+                          setState(() => _sectionIndex = selection.first);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 4.0),
+                    if (_sectionIndex == 0 && client.isReady.value)
+                      const IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: '版块排序与显隐管理',
+                        icon: Icon(Icons.swap_vert, size: 20.0),
+                        onPressed: AppRoutes.toReorderForums,
+                      )
+                    else if (_sectionIndex == 1)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: '新建标签页',
+                        icon: const Icon(Icons.add, size: 20.0),
+                        onPressed: _openNewDefaultTab,
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1.0, thickness: 1.0),
+              Expanded(
+                child: _sectionIndex == 0
+                    ? ForumList(onTapEnd: () {})
+                    : TabList(onTapEnd: () {}),
+              ),
+              const Divider(height: 1.0, thickness: 1.0),
+              Padding(
+                padding: EdgeInsets.only(
+                  top: 2.0,
+                  bottom: bottomPadding > 0 ? bottomPadding : 2.0,
+                ),
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    Flexible(child: SponsorButton()),
+                    Flexible(child: HistoryButton()),
+                    Flexible(child: FeedButton()),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _CompactTabLabel extends StatelessWidget {
+  final PostListController controller;
+  final bool isSelected;
+
+  const _CompactTabLabel({
+    required this.controller,
+    required this.isSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = (theme.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+      fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+    );
+
+    switch (controller.postListType) {
+      case PostListType.thread:
+      case PostListType.onlyPoThread:
+        final threadController = controller as ThreadTypeController;
+        return Obx(() {
+          final forumId = threadController.mainPost?.forumId;
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (forumId != null) ...[
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 72.0),
+                  child: ForumName(
+                    forumId: forumId,
+                    maxLines: 1,
+                    textStyle: style.copyWith(fontSize: 12.0),
+                  ),
+                ),
+                const SizedBox(width: 4.0),
+              ],
+              Flexible(
+                child: Text(
+                  threadController.id.toPostNumber(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+            ],
+          );
+        });
+      case PostListType.forum:
+      case PostListType.timeline:
+        final forumId = controller.id;
+        return forumId != null
+            ? ForumName(
+                forumId: forumId,
+                isTimeline: controller.isTimeline,
+                maxLines: 1,
+                textStyle: style,
+              )
+            : Text('版块', style: style);
+      case PostListType.feed:
+        return Text(
+          (controller as FeedController).text(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        );
+      case PostListType.history:
+        return Text(
+          (controller as HistoryController).text(),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        );
+      case PostListType.taggedPostList:
+        return PostTag(
+          controller: controller as TaggedPostListController,
+          textStyle: style,
+        );
+    }
+  }
+}
+
+/// 宽屏顶部多标签栏 + 一键切换「主从分栏 / 多列瀑布流」按钮
+class WideTabBar extends StatelessWidget {
+  static const double height = 38.0;
+
+  const WideTabBar({super.key});
+
+  void _closeTab(int index) {
+    final stacks = ControllerStacksService.to;
+    if (stacks.length <= 1) return;
+    stacks.removeStackAt(index);
+    PostListPage.pageKey.currentState?.jumpToPage(stacks.index);
+  }
+
+  void _closeOtherTabs(int keepIndex) {
+    final stacks = ControllerStacksService.to;
+    for (int i = stacks.length - 1; i >= 0; i--) {
+      if (i != keepIndex && stacks.length > 1) {
+        stacks.removeStackAt(i);
+      }
+    }
+    PostListPage.pageKey.currentState?.jumpToPage(stacks.index);
+  }
+
+  void _openNewDefaultTab() {
+    final settings = SettingsService.to;
+    openNewTab(ForumTypeController.fromForumData(forum: settings.initialForum));
+  }
+
+  void _showTabContextMenu(BuildContext context, Offset globalPos, int index) {
+    final stacks = ControllerStacksService.to;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    if (overlay == null) return;
+
+    showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        globalPos & const Size(1, 1),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        const PopupMenuItem(value: 'new', child: Text('新建标签页')),
+        if (stacks.length > 1)
+          const PopupMenuItem(value: 'close', child: Text('关闭此标签页')),
+        if (stacks.length > 1)
+          const PopupMenuItem(value: 'close_others', child: Text('关闭其他标签页')),
+      ],
+    ).then((value) {
+      switch (value) {
+        case 'new':
+          _openNewDefaultTab();
+          break;
+        case 'close':
+          _closeTab(index);
+          break;
+        case 'close_others':
+          _closeOtherTabs(index);
+          break;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stacks = ControllerStacksService.to;
+    final theme = Theme.of(context);
+    final topPadding = MediaQuery.paddingOf(context).top;
+
+    return Material(
+      color: theme.scaffoldBackgroundColor,
+      child: Container(
+        height: height + topPadding,
+        padding: EdgeInsets.only(top: topPadding),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: theme.dividerColor.withValues(alpha: 0.35),
+              width: 1.0,
+            ),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Obx(() {
+                final count = stacks.length;
+                return ListenBuilder(
+                  listenable: stacks.notifier,
+                  builder: (context, _) => ListView.builder(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                    itemCount: count,
+                    itemBuilder: (context, index) {
+                      final isSelected = index == stacks.index;
+                      final controller = PostListController.get(index);
+
+                      return Listener(
+                        onPointerDown: (event) {
+                          if (event.kind == PointerDeviceKind.mouse &&
+                              event.buttons == kMiddleMouseButton &&
+                              count > 1) {
+                            _closeTab(index);
+                          }
+                        },
+                        child: GestureDetector(
+                          onSecondaryTapUp: (details) => _showTabContextMenu(
+                            context,
+                            details.globalPosition,
+                            index,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 2.0, vertical: 4.0),
+                            child: Material(
+                              color: isSelected
+                                  ? theme.cardColor
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(6.0),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(6.0),
+                                onTap: () => PostListPage.pageKey.currentState
+                                    ?.jumpToPage(index),
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 96.0,
+                                    maxWidth: 210.0,
+                                  ),
+                                  padding: const EdgeInsets.only(
+                                      left: 10.0, right: 4.0),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(6.0),
+                                    border: Border.all(
+                                      color: isSelected
+                                          ? theme.colorScheme.primary
+                                              .withValues(alpha: 0.55)
+                                          : theme.dividerColor
+                                              .withValues(alpha: 0.2),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: _CompactTabLabel(
+                                          controller: controller,
+                                          isSelected: isSelected,
+                                        ),
+                                      ),
+                                      if (count > 1) ...[
+                                        const SizedBox(width: 4.0),
+                                        InkWell(
+                                          borderRadius:
+                                              BorderRadius.circular(10.0),
+                                          onTap: () => _closeTab(index),
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(2.0),
+                                            child: Icon(Icons.close, size: 14.0),
+                                          ),
+                                        ),
+                                      ] else
+                                        const SizedBox(width: 6.0),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              }),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              tooltip: '新建标签页',
+              icon: const Icon(Icons.add, size: 19.0),
+              onPressed: _openNewDefaultTab,
+            ),
+            const WideLayoutModeToggleButton(),
+            const SizedBox(width: 4.0),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 一键切换「主从分栏」与「多列瀑布流」模式按钮
+class WideLayoutModeToggleButton extends StatelessWidget {
+  final Color? iconColor;
+
+  const WideLayoutModeToggleButton({super.key, this.iconColor});
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = SettingsService.to;
+
+    return Obx(() {
+      final isSplitMode = settings.wideLayoutModeRx == 0;
+      return IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: isSplitMode
+            ? '当前：主从分栏（点击切换为多列瀑布流）'
+            : '当前：多列瀑布流（点击切换为主从分栏）',
+        icon: Icon(
+          isSplitMode
+              ? Icons.vertical_split_outlined
+              : Icons.dashboard_customize_outlined,
+          size: 20.0,
+          color: iconColor,
+        ),
+        onPressed: () {
+          settings.wideLayoutMode = isSplitMode ? 1 : 0;
+        },
+      );
+    });
+  }
+}
+
+/// 主从分栏中间可拖拽调节宽度的分隔条（双击恢复默认比例）
+class SplitPaneDivider extends StatefulWidget {
+  final double totalWidth;
+
+  const SplitPaneDivider({super.key, required this.totalWidth});
+
+  @override
+  State<SplitPaneDivider> createState() => _SplitPaneDividerState();
+}
+
+class _SplitPaneDividerState extends State<SplitPaneDivider> {
+  bool _hovering = false;
+  bool _dragging = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = SettingsService.to;
+    final theme = Theme.of(context);
+    final active = _hovering || _dragging;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      onEnter: (_) => setState(() => _hovering = true),
+      onExit: (_) => setState(() => _hovering = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onDoubleTap: () => settings.splitPaneRatio = 0.42,
+        onHorizontalDragStart: (_) => setState(() => _dragging = true),
+        onHorizontalDragEnd: (_) => setState(() => _dragging = false),
+        onHorizontalDragCancel: () => setState(() => _dragging = false),
+        onHorizontalDragUpdate: (details) {
+          if (widget.totalWidth <= 0) return;
+          final deltaRatio = details.delta.dx / widget.totalWidth;
+          settings.splitPaneRatio = settings.splitPaneRatioRx + deltaRatio;
+        },
+        child: SizedBox(
+          width: 8.0,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: active ? 3.0 : 1.0,
+              color: active
+                  ? theme.colorScheme.primary
+                  : theme.dividerColor.withValues(alpha: 0.45),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 主从分栏右侧尚未打开串时的引导占位视图
+class EmptyDetailPane extends StatelessWidget {
+  const EmptyDetailPane({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final hintColor = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.6);
+
+    return Material(
+      color: Get.isDarkMode ? theme.cardColor : theme.scaffoldBackgroundColor,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.forum_outlined,
+                size: 56.0,
+                color: AppTheme.headerColor.withValues(alpha: 0.55),
+              ),
+              const SizedBox(height: 12.0),
+              Text(
+                '从左侧列表选择任意串开始并排阅读',
+                style: theme.textTheme.titleMedium?.copyWith(color: hintColor),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8.0),
+              Text(
+                '拖拽中间分隔线可调整分栏宽度 · 点击顶栏右侧图标可切换「多列瀑布流」模式',
+                style: theme.textTheme.bodySmall?.copyWith(color: hintColor),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

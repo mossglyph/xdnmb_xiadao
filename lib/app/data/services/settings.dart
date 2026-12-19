@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
+import 'package:xdnmb_api/xdnmb_api.dart';
 
 import '../../utils/backup.dart';
 import '../../utils/extensions.dart';
@@ -84,6 +85,16 @@ class SettingsService extends GetxService {
   late final RxDouble _drawerEdgeDragWidthRatio;
 
   late final RxInt _showLatestPostTimeInFeed;
+
+  late final RxInt _wideLayoutMode;
+
+  late final RxDouble _splitPaneRatio;
+
+  late final RxBool _wideSidebarExpanded;
+
+  late final RxBool _showWideTabBar;
+
+  late final RxDouble _waterfallMaxCardWidth;
 
   final RxBool isReady = false.obs;
 
@@ -218,12 +229,13 @@ class SettingsService extends GetxService {
     connectionTimeoutSecond = Duration(seconds: timeout);
   }
 
-  String? get saveImagePath => !(GetPlatform.isIOS || GetPlatform.isMacOS)
-      ? _settingsBox.get(Settings.saveImagePath, defaultValue: null)
-      : null;
+  String? get saveImagePath =>
+      (!kIsWeb && !(GetPlatform.isIOS || GetPlatform.isMacOS))
+          ? _settingsBox.get(Settings.saveImagePath, defaultValue: null)
+          : null;
 
   set saveImagePath(String? directory) {
-    if (!(GetPlatform.isIOS || GetPlatform.isMacOS)) {
+    if (!kIsWeb && !(GetPlatform.isIOS || GetPlatform.isMacOS)) {
       _settingsBox.put(Settings.saveImagePath, directory);
       ImageService.savePath = directory;
     }
@@ -523,6 +535,98 @@ class SettingsService extends GetxService {
       Settings.postContentLetterSpacing,
       letterSpacing.clamp(minLetterSpacing, maxLetterSpacing));
 
+  static String get defaultWebProxyUrl {
+    if (!kIsWeb) return '';
+    final host = Uri.base.host.toLowerCase();
+    if ((host == 'localhost' || host == '127.0.0.1') && Uri.base.port != 8787) {
+      return 'http://127.0.0.1:8787/proxy';
+    }
+    return '/proxy';
+  }
+
+  String get webProxyUrl =>
+      _settingsBox.get(Settings.webProxyUrl, defaultValue: defaultWebProxyUrl)
+          as String;
+
+  set webProxyUrl(String value) {
+    final trimmed = value.trim();
+    _settingsBox.put(Settings.webProxyUrl, trimmed);
+    XdnmbProxy.proxyUrl = trimmed;
+  }
+
+  bool get proxyImages =>
+      _settingsBox.get(Settings.proxyImages, defaultValue: kIsWeb) as bool;
+
+  set proxyImages(bool value) {
+    _settingsBox.put(Settings.proxyImages, value);
+    XdnmbProxy.proxyImages = value;
+  }
+
+  /// 0: 主从分栏模式，1: 多列瀑布流模式
+  int get wideLayoutMode =>
+      (_settingsBox.get(Settings.wideLayoutMode, defaultValue: 0) as int)
+          .clamp(0, 1);
+
+  set wideLayoutMode(int mode) {
+    final v = mode.clamp(0, 1);
+    _settingsBox.put(Settings.wideLayoutMode, v);
+    _wideLayoutMode.value = v;
+  }
+
+  int get wideLayoutModeRx => _wideLayoutMode.value;
+
+  double get splitPaneRatio =>
+      ((_settingsBox.get(Settings.splitPaneRatio, defaultValue: 0.42) as num)
+              .toDouble())
+          .clamp(0.28, 0.68);
+
+  set splitPaneRatio(double ratio) {
+    final v = ratio.clamp(0.28, 0.68);
+    _settingsBox.put(Settings.splitPaneRatio, v);
+    _splitPaneRatio.value = v;
+  }
+
+  double get splitPaneRatioRx => _splitPaneRatio.value;
+
+  bool get wideSidebarExpanded =>
+      _settingsBox.get(Settings.wideSidebarExpanded, defaultValue: true)
+          as bool;
+
+  set wideSidebarExpanded(bool value) {
+    _settingsBox.put(Settings.wideSidebarExpanded, value);
+    _wideSidebarExpanded.value = value;
+  }
+
+  bool get wideSidebarExpandedRx => _wideSidebarExpanded.value;
+
+  bool get showWideTabBar =>
+      _settingsBox.get(Settings.showWideTabBar, defaultValue: true) as bool;
+
+  set showWideTabBar(bool value) {
+    _settingsBox.put(Settings.showWideTabBar, value);
+    _showWideTabBar.value = value;
+  }
+
+  bool get showWideTabBarRx => _showWideTabBar.value;
+
+  static const double minWaterfallMaxCardWidth = 260.0;
+
+  static const double maxWaterfallMaxCardWidth = 600.0;
+
+  double get waterfallMaxCardWidth =>
+      ((_settingsBox.get(Settings.waterfallMaxCardWidth, defaultValue: 380.0)
+                  as num)
+              .toDouble())
+          .clamp(minWaterfallMaxCardWidth, maxWaterfallMaxCardWidth);
+
+  set waterfallMaxCardWidth(double width) {
+    final v = width.clamp(minWaterfallMaxCardWidth, maxWaterfallMaxCardWidth);
+    _settingsBox.put(Settings.waterfallMaxCardWidth, v);
+    _waterfallMaxCardWidth.value = v;
+  }
+
+  double get waterfallMaxCardWidthRx => _waterfallMaxCardWidth.value;
+
   late final ValueListenable<Box> isDarkModeListenable;
 
   late final ValueListenable<Box> isRestoreTabsListenable;
@@ -599,6 +703,10 @@ class SettingsService extends GetxService {
 
   late final ValueListenable<Box> showLatestPostTimeInFeedListenable;
 
+  late final ValueListenable<Box> webProxyListenable;
+
+  late final ValueListenable<Box> wideLayoutListenable;
+
   late final StreamSubscription<BoxEvent> _darkModeSubscription;
 
   late final StreamSubscription<BoxEvent>
@@ -607,9 +715,10 @@ class SettingsService extends GetxService {
   static Future<void> getSettings() async {
     final box = await Hive.openBox(HiveBoxName.settings);
 
-    ImageService.savePath = !(GetPlatform.isIOS || GetPlatform.isMacOS)
-        ? box.get(Settings.saveImagePath, defaultValue: null)
-        : null;
+    ImageService.savePath =
+        (!kIsWeb && !(GetPlatform.isIOS || GetPlatform.isMacOS))
+            ? box.get(Settings.saveImagePath, defaultValue: null)
+            : null;
     connectionTimeoutSecond = Duration(
         seconds: max(
             box.get(Settings.connectionTimeout,
@@ -620,10 +729,18 @@ class SettingsService extends GetxService {
     // 是否修复字体
     isFixMissingFont =
         box.get(Settings.fixMissingFont, defaultValue: GetPlatform.isIOS);
+
+    XdnmbProxy.isWeb = kIsWeb;
+    XdnmbProxy.proxyUrl =
+        box.get(Settings.webProxyUrl, defaultValue: defaultWebProxyUrl)
+            as String?;
+    XdnmbProxy.proxyImages =
+        box.get(Settings.proxyImages, defaultValue: kIsWeb) as bool;
   }
 
   Future<void> _updateTransparentSystemNavigationBar() async {
-    if (GetPlatform.isAndroid &&
+    if (!kIsWeb &&
+        GetPlatform.isAndroid &&
         (await DeviceInfoPlugin().androidInfo).version.sdkInt >= 30) {
       isAllowTransparentSystemNavigationBar = true;
     } else {
@@ -658,7 +775,8 @@ class SettingsService extends GetxService {
               systemStatusBarContrastEnforced: false));
 
   void updateSaveImagePath() {
-    if (!(GetPlatform.isIOS || GetPlatform.isMacOS) &&
+    if (!kIsWeb &&
+        !(GetPlatform.isIOS || GetPlatform.isMacOS) &&
         saveImagePath != ImageService.savePath) {
       saveImagePath = ImageService.savePath;
     }
@@ -794,12 +912,26 @@ class SettingsService extends GetxService {
         _settingsBox.listenable(keys: [Settings.showRelativeTime]);
     showLatestPostTimeInFeedListenable = _settingsBox.listenable(
         keys: [Settings.useHtmlFeed, Settings.showLatestPostTimeInFeed]);
+    webProxyListenable = _settingsBox
+        .listenable(keys: [Settings.webProxyUrl, Settings.proxyImages]);
+    wideLayoutListenable = _settingsBox.listenable(keys: [
+      Settings.wideLayoutMode,
+      Settings.splitPaneRatio,
+      Settings.wideSidebarExpanded,
+      Settings.showWideTabBar,
+      Settings.waterfallMaxCardWidth,
+    ]);
 
     _endDrawerContent = endDrawerSetting.obs;
     _autoHideAppBar = autoHideAppBar.obs;
     _drawerEdgeDragWidthRatio = drawerEdgeDragWidthRatio.obs;
     _showLatestPostTimeInFeed = showLatestPostTimeInFeed.obs;
-    shouldShowGuide = showGuide;
+    _wideLayoutMode = wideLayoutMode.obs;
+    _splitPaneRatio = splitPaneRatio.obs;
+    _wideSidebarExpanded = wideSidebarExpanded.obs;
+    _showWideTabBar = showWideTabBar.obs;
+    _waterfallMaxCardWidth = waterfallMaxCardWidth.obs;
+    shouldShowGuide = kIsWeb ? false : showGuide;
     isShowGuide = shouldShowGuide;
 
     _transparentSystemNavigationBarSubscription = _settingsBox
@@ -929,6 +1061,13 @@ class SettingsRestoreData extends RestoreData {
     Settings.postContentFontWeight,
     Settings.postContentLineHeight,
     Settings.postContentLetterSpacing,
+    Settings.webProxyUrl,
+    Settings.proxyImages,
+    Settings.wideLayoutMode,
+    Settings.splitPaneRatio,
+    Settings.wideSidebarExpanded,
+    Settings.showWideTabBar,
+    Settings.waterfallMaxCardWidth,
   ];
 
   @override

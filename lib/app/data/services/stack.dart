@@ -73,6 +73,9 @@ class ControllerStacksService extends GetxService {
   /// 用来提醒 [ControllerStacksService] 的变化
   final Notifier notifier = Notifier();
 
+  /// 当前界面是否处于宽屏「主从分栏」激活状态（由 PostListView 根据视口与设置同步）
+  final RxBool isSplitViewActive = false.obs;
+
   final RxBool isReady = false.obs;
 
   int get index => _currentStackIndex;
@@ -184,6 +187,107 @@ class ControllerStacksService extends GetxService {
   void replaceLastController(PostListController controller, [int? index]) {
     popController(index);
     pushController(controller, index);
+  }
+
+  /// 在「主从分栏」模式下，将当前标签页的控制器栈拆分为：
+  /// - `master`: 最后一个非串详情列表控制器（版块/时间线/订阅/历史/标签列表）及其栈下标
+  /// - `details`: 位于 `master` 之后的串详情控制器链（可能为空）
+  /// 若整个栈全都是串详情（例如“在新标签页打开串”），则 `master` 为 `null`，`details` 为全部控制器。
+  ({
+    ControllerData? master,
+    int masterIndex,
+    List<ControllerData> details,
+  }) partitionForSplitView([int? index]) {
+    final controllers = getControllers(index);
+    if (controllers.isEmpty) {
+      return (master: null, masterIndex: -1, details: const <ControllerData>[]);
+    }
+
+    int lastNonThreadIdx = -1;
+    for (int i = controllers.length - 1; i >= 0; i--) {
+      if (!controllers[i].controller.isThreadType) {
+        lastNonThreadIdx = i;
+        break;
+      }
+    }
+
+    if (lastNonThreadIdx < 0) {
+      return (master: null, masterIndex: -1, details: controllers);
+    }
+
+    return (
+      master: controllers[lastNonThreadIdx],
+      masterIndex: lastNonThreadIdx,
+      details: controllers.sublist(lastNonThreadIdx + 1),
+    );
+  }
+
+  /// 当前分栏右侧正在展示的主串 ID（用于左侧列表高亮当前选中串）
+  int? activeDetailThreadId([int? index]) {
+    if (!isSplitViewActive.value) return null;
+    final part = partitionForSplitView(index);
+    if (part.details.isEmpty) return null;
+    return part.details.last.controller.id;
+  }
+
+  /// 从左侧列表点击打开串：在主从分栏模式下替换右侧已打开的串栈，保持左侧列表不动；
+  /// 在单栏/瀑布流模式下正常压栈。
+  void openThreadController(
+    PostListController threadController, {
+    bool fromList = false,
+    int? index,
+  }) {
+    final targetIndex = index ?? this.index;
+    if (isSplitViewActive.value && fromList) {
+      final part = partitionForSplitView(targetIndex);
+      if (part.master != null && part.details.isNotEmpty) {
+        for (int i = 0; i < part.details.length; i++) {
+          popController(targetIndex);
+        }
+      }
+    }
+    pushController(threadController, targetIndex);
+  }
+
+  /// 关闭右侧分栏中的所有串详情，回到纯列表状态
+  void closeDetailThreads([int? index]) {
+    final targetIndex = index ?? this.index;
+    final part = partitionForSplitView(targetIndex);
+    if (part.master != null && part.details.isNotEmpty) {
+      for (int i = 0; i < part.details.length; i++) {
+        popController(targetIndex);
+      }
+    }
+  }
+
+  /// 主从分栏左侧列表存在更早的历史列表页时，回退左侧列表
+  void popMasterController([int? index]) {
+    final targetIndex = index ?? this.index;
+    final part = partitionForSplitView(targetIndex);
+    if (part.masterIndex > 0) {
+      // 先弹出右侧串与当前 master，恢复上一个列表状态
+      final countToPop = part.details.length + 1;
+      for (int i = 0; i < countToPop; i++) {
+        popController(targetIndex);
+      }
+    }
+  }
+
+  /// 根据目标 `PostList` 查找当前标签页内匹配的控制器（适配分栏同时存在版块与串控制器）
+  PostListController? findMatchingController(PostList target,
+      {int? forumId, int? index}) {
+    final controllers = getControllers(index);
+    for (int i = controllers.length - 1; i >= 0; i--) {
+      final c = controllers[i].controller;
+      if (c.postListType == target.postListType) {
+        if (c.isTimeline ||
+            (c.isForum && c.id == forumId) ||
+            (c.isThreadType && c.id == target.id)) {
+          return c;
+        }
+      }
+    }
+    return null;
   }
 
   List<int> getControllerKeys() {

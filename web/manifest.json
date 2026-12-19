@@ -1,0 +1,35 @@
+{
+    "name": "霞岛EX",
+    "short_name": "霞岛EX",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#181818",
+    "theme_color": "#009688",
+    "description": "霞岛EX - X岛匿名版全平台客户端",
+    "orientation": "any",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

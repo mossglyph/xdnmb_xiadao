@@ -1,9 +1,4 @@
-import 'dart:io';
-
-import 'package:path/path.dart';
-
-import '../../utils/directory.dart';
-import '../../utils/extensions.dart';
+export 'hive_web.dart' if (dart.library.io) 'hive_io.dart';
 
 abstract class HiveBoxName {
   static const String forums = 'forums';
@@ -31,46 +26,16 @@ abstract class HiveBoxName {
   static const String controllers = 'controllers';
 
   static const String tags = 'tags';
-}
 
-String _hiveFilename(String name) => '${name.toLowerCase()}.hive';
+  static const String webBrowseHistory = 'webBrowseHistory';
 
-String _hiveLockFilename(String name) => '${name.toLowerCase()}.lock';
+  static const String webPostHistory = 'webPostHistory';
 
-String _hiveFilePathInDir(String dir, String name) =>
-    join(dir, _hiveFilename(name));
+  static const String webReplyHistory = 'webReplyHistory';
 
-File _hiveBackupLockFile(String name) =>
-    File(join(databaseDirectory, _hiveLockFilename(hiveBackupName(name))));
+  static const String webReferences = 'webReferences';
 
-String hiveBackupName(String name) => '${name.toLowerCase()}_backup';
+  static const String webTaggedPosts = 'webTaggedPosts';
 
-String hiveBackupFilePath(String name) =>
-    hiveBackupFilePathInDir(databaseDirectory, name);
-
-String hiveBackupFilePathInDir(String dir, String name) =>
-    join(dir, _hiveFilename(hiveBackupName(name)));
-
-File hiveFile(String name) => File(_hiveFilePathInDir(databaseDirectory, name));
-
-File hiveBackupFile(String name) =>
-    hiveBackupFileInDir(databaseDirectory, name);
-
-File hiveBackupFileInDir(String dir, String name) =>
-    File(hiveBackupFilePathInDir(dir, name));
-
-Future<void> deleteHiveBackupFile(String name) =>
-    hiveBackupFile(name).deleteIfExist();
-
-Future<void> deleteHiveBackupLockFile(String name) =>
-    _hiveBackupLockFile(name).deleteIfExist();
-
-Future<File> copyHiveFileToBackupDir(String dir, String name) =>
-    hiveFile(name).copy(hiveBackupFilePathInDir(dir, name));
-
-Future<File> copyHiveBackupFile(String dir, String name) async {
-  await deleteHiveBackupFile(name);
-  await deleteHiveBackupLockFile(name);
-
-  return hiveBackupFileInDir(dir, name).copy(hiveBackupFilePath(name));
+  static const String webLocalSecret = 'webLocalSecret';
 }

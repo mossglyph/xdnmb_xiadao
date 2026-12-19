@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_swipe_detector/flutter_swipe_detector.dart';
 import 'package:get/get.dart';
 import 'package:showcaseview/showcaseview.dart';
@@ -27,8 +29,10 @@ import '../routes/routes.dart';
 import '../utils/extensions.dart';
 import '../utils/image.dart';
 import '../utils/navigation.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
+import '../widgets/adaptive_shell.dart';
 import '../widgets/drawer.dart';
 import '../widgets/edit_post.dart';
 import '../widgets/feed.dart';
@@ -37,6 +41,7 @@ import '../widgets/guide.dart';
 import '../widgets/history.dart';
 import '../widgets/listenable.dart';
 import '../widgets/page.dart';
+import '../widgets/post_list_scope.dart';
 import '../widgets/scroll.dart';
 import '../widgets/tagged.dart';
 import '../widgets/thread.dart';
@@ -97,13 +102,16 @@ abstract class PostListController extends ChangeNotifier {
 
   static void showAppBar() => _showAppBar?.call();
 
-  static double? getScrollPosition() {
-    final controller = PostListController.get();
+  static double? getScrollPosition([BuildContext? context]) {
+    final controller = context != null
+        ? PostListScope.controllerOf(context)
+        : PostListController.get();
     final scrollController = controller.scrollController;
-    if (scrollController != null) {
+    if (scrollController != null && scrollController.hasClients) {
       final pixels = scrollController.position.pixels;
 
-      return SettingsService.to.autoHideAppBar
+      return (SettingsService.to.autoHideAppBar &&
+              !ControllerStacksService.to.isSplitViewActive.value)
           ? (pixels + controller.appBarHeight)
           : pixels;
     }
@@ -256,121 +264,250 @@ class PostListBinding implements Bindings {
   }
 }
 
-// TODO: AppBar 动画
+Widget _buildTitleForController(PostListController controller) {
+  switch (controller.postListType) {
+    case PostListType.thread:
+    case PostListType.onlyPoThread:
+      final mainPost = (controller as ThreadTypeController).mainPost;
+      if (mainPost?.isBlocked() ?? false) {
+        WidgetsBinding.instance
+            .addPostFrameCallback((timeStamp) => controller.refresh());
+      }
+      return ThreadAppBarTitle(controller);
+    case PostListType.forum:
+    case PostListType.timeline:
+      return ForumAppBarTitle(controller as ForumTypeController);
+    case PostListType.feed:
+      return FeedAppBarTitle(controller as FeedController);
+    case PostListType.history:
+      return HistoryAppBarTitle(controller as HistoryController);
+    case PostListType.taggedPostList:
+      return TaggedPostListAppBarTitle(controller as TaggedPostListController);
+  }
+}
+
+Widget _buildBodyWidgetForController(PostListController controller) {
+  final settings = SettingsService.to;
+  final hasBeenDarkMode = settings.isDarkModeRx;
+  final postListType = controller.postListType;
+
+  late final Widget body;
+  switch (postListType) {
+    case PostListType.thread:
+    case PostListType.onlyPoThread:
+      body = ThreadBody(controller as ThreadTypeController);
+      break;
+    case PostListType.forum:
+    case PostListType.timeline:
+      body = ForumBody(controller as ForumTypeController);
+      break;
+    case PostListType.feed:
+      body = FeedBody(controller as FeedController);
+      break;
+    case PostListType.history:
+      body = HistoryBody(controller as HistoryController);
+      break;
+    case PostListType.taggedPostList:
+      body = TaggedPostListBody(controller as TaggedPostListController);
+      break;
+  }
+
+  return Obx(
+    () {
+      final theme = Get.theme;
+
+      return Material(
+        color: hasBeenDarkMode.value
+            ? (postListType.isThreadType
+                ? theme.cardColor
+                : theme.scaffoldBackgroundColor)
+            : theme.scaffoldBackgroundColor,
+        child: body,
+      );
+    },
+  );
+}
+
 class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
   static const double height = kToolbarHeight;
 
   static const double defaultElevation = 4.0;
 
-  const PostListAppBar({super.key});
+  final PostListController? explicitController;
+
+  final bool isSplitPane;
+
+  final bool useDockedSidebar;
+
+  final bool hasTopTabBar;
+
+  final VoidCallback? customOnPop;
+
+  final VoidCallback? onCloseDetail;
+
+  const PostListAppBar({
+    super.key,
+    this.explicitController,
+    this.isSplitPane = false,
+    this.useDockedSidebar = false,
+    this.hasTopTabBar = false,
+    this.customOnPop,
+    this.onCloseDetail,
+  });
 
   @override
   Size get preferredSize => const Size.fromHeight(height);
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildForController(
+    BuildContext context,
+    PostListController controller,
+  ) {
     final stacks = ControllerStacksService.to;
     final settings = SettingsService.to;
+    final theme = Theme.of(context);
+    final onPrimary =
+        theme.appBarTheme.foregroundColor ?? theme.colorScheme.onPrimary;
 
-    return ListenBuilder(
-      listenable: stacks.notifier,
-      builder: (context, child) {
-        final controller = PostListController.get();
+    Widget? leading;
+    if (isSplitPane) {
+      if (customOnPop != null) {
+        leading = BackButton(onPressed: customOnPop);
+      }
+    } else if (stacks.controllersCount() > 1) {
+      leading = const BackButton(onPressed: postListPop);
+    } else if (!useDockedSidebar) {
+      final Widget menuButton = IconButton(
+        tooltip: '菜单',
+        icon: const Icon(Icons.menu),
+        onPressed: () => Scaffold.of(context).openDrawer(),
+      );
+      leading = AppBarMenuGuide(menuButton);
+    }
 
-        final Widget menuButton = IconButton(
-            tooltip: '菜单',
-            icon: const Icon(Icons.menu),
-            onPressed: () => Scaffold.of(context).openDrawer());
+    final Widget title = _buildTitleForController(controller);
 
-        late final Widget title;
-        switch (controller.postListType) {
-          case PostListType.thread:
-          case PostListType.onlyPoThread:
-            final mainPost = (controller as ThreadTypeController).mainPost;
-            // 检查主串或饼干有没有被屏蔽
-            if (mainPost?.isBlocked() ?? false) {
-              WidgetsBinding.instance
-                  .addPostFrameCallback((timeStamp) => controller.refresh());
-            }
+    return Obx(() {
+      final bool useAutoHide = !isSplitPane && settings.autoHideAppBarRx;
+      final bool isWide = MediaQuery.sizeOf(context).width >=
+          AppResponsive.splitViewMinWidth;
 
-            title = ThreadAppBarTitle(controller);
-            break;
-          case PostListType.forum:
-          case PostListType.timeline:
-            title = ForumAppBarTitle(controller as ForumTypeController);
-            break;
-          case PostListType.feed:
-            title = FeedAppBarTitle(controller as FeedController);
-            break;
-          case PostListType.history:
-            title = HistoryAppBarTitle(controller as HistoryController);
-            break;
-          case PostListType.taggedPostList:
-            title = TaggedPostListAppBarTitle(
-                controller as TaggedPostListController);
-            break;
-        }
-
-        return Obx(() {
-          final Widget appBar = GestureDetector(
-            onTap: () {
-              if (controller.isThreadType) {
-                controller.refresh();
-              } else {
-                controller.refreshPage();
-              }
-            },
-            child: AppBar(
-              primary: !settings.autoHideAppBarRx,
-              elevation: (settings.autoHideAppBarRx ||
-                      controller.isFeed ||
-                      controller.isHistory)
-                  ? 0.0
-                  : null,
-              leading: stacks.controllersCount() > 1
-                  ? const BackButton(onPressed: postListPop)
-                  : AppBarMenuGuide(menuButton),
-              title: AppBarTitleGuide(title),
-              actions: [
-                if (controller.isThreadType ||
-                    controller.isForumType ||
-                    (controller.isFeed &&
-                        (controller as FeedController).isFeedPage))
-                  AppBarPageButtonGuide(PageButton(controller: controller)),
-                if (controller.isThreadType)
-                  ListenBuilder(
-                    listenable: controller,
-                    builder: (context, child) => AppBarPopupMenuGuide(
-                      ThreadAppBarPopupMenuButton(
+      final Widget appBar = GestureDetector(
+        onTap: () {
+          if (controller.isThreadType) {
+            controller.refresh();
+          } else {
+            controller.refreshPage();
+          }
+        },
+        child: AppBar(
+          primary: !useAutoHide && !hasTopTabBar,
+          automaticallyImplyLeading: false,
+          elevation: (useAutoHide || controller.isFeed || controller.isHistory)
+              ? 0.0
+              : null,
+          leading: leading,
+          title: isSplitPane ? title : AppBarTitleGuide(title),
+          actions: [
+            if (isWide && (kIsWeb || GetPlatform.isDesktop))
+              IconButton(
+                tooltip: '刷新',
+                icon: const Icon(Icons.refresh, size: 20.0),
+                onPressed: () {
+                  if (controller.isThreadType) {
+                    controller.refresh();
+                  } else {
+                    controller.refreshPage(controller.page);
+                  }
+                },
+              ),
+            if (isSplitPane && controller.canPost)
+              IconButton(
+                tooltip: controller.isThreadType ? '回复本串' : '在此版块发串',
+                icon: Icon(
+                  controller.isThreadType
+                      ? Icons.reply_outlined
+                      : Icons.edit_outlined,
+                  size: 20.0,
+                ),
+                onPressed: () => BottomSheetController.editPostController
+                    .showForPostList(controller),
+              ),
+            if (isWide && !hasTopTabBar && !isSplitPane)
+              WideLayoutModeToggleButton(iconColor: onPrimary),
+            if (controller.isThreadType ||
+                controller.isForumType ||
+                (controller.isFeed && (controller as FeedController).isFeedPage))
+              isSplitPane
+                  ? PageButton(controller: controller)
+                  : AppBarPageButtonGuide(PageButton(controller: controller)),
+            if (controller.isThreadType)
+              ListenBuilder(
+                listenable: controller,
+                builder: (context, child) => isSplitPane
+                    ? ThreadAppBarPopupMenuButton(
                         controller as ThreadTypeController,
+                      )
+                    : AppBarPopupMenuGuide(
+                        ThreadAppBarPopupMenuButton(
+                          controller as ThreadTypeController,
+                        ),
+                      ),
+              ),
+            if (controller.isForumType)
+              isSplitPane
+                  ? ForumAppBarPopupMenuButton(
+                      controller as ForumTypeController,
+                    )
+                  : AppBarPopupMenuGuide(ForumAppBarPopupMenuButton(
+                      controller as ForumTypeController,
+                    )),
+            if (controller.isHistory)
+              isSplitPane
+                  ? HistoryAppBarPopupMenuButton(
+                      controller as HistoryController,
+                    )
+                  : AppBarPopupMenuGuide(HistoryAppBarPopupMenuButton(
+                      controller as HistoryController,
+                    )),
+            if (controller.isTaggedPostList)
+              isSplitPane
+                  ? TaggedPostListAppBarPopupMenuButton(
+                      controller as TaggedPostListController,
+                    )
+                  : AppBarPopupMenuGuide(
+                      TaggedPostListAppBarPopupMenuButton(
+                        controller as TaggedPostListController,
                       ),
                     ),
-                  ),
-                if (controller.isForumType)
-                  AppBarPopupMenuGuide(ForumAppBarPopupMenuButton(
-                    controller as ForumTypeController,
-                  )),
-                if (controller.isHistory)
-                  AppBarPopupMenuGuide(HistoryAppBarPopupMenuButton(
-                    controller as HistoryController,
-                  )),
-                if (controller.isTaggedPostList)
-                  AppBarPopupMenuGuide(
-                    TaggedPostListAppBarPopupMenuButton(
-                      controller as TaggedPostListController,
-                    ),
-                  ),
-              ],
-            ),
-          );
+            if (onCloseDetail != null)
+              IconButton(
+                tooltip: '关闭串详情',
+                icon: const Icon(Icons.close),
+                onPressed: onCloseDetail,
+              ),
+          ],
+        ),
+      );
 
-          return settings.autoHideAppBarRx
-              ? SizedBox(
-                  height: height,
-                  child: _AnimatedAppBar(controller: controller, child: appBar))
-              : appBar;
-        });
-      },
+      return useAutoHide
+          ? SizedBox(
+              height: height,
+              child: _AnimatedAppBar(controller: controller, child: appBar))
+          : appBar;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (explicitController != null) {
+      return _buildForController(context, explicitController!);
+    }
+
+    final stacks = ControllerStacksService.to;
+    return ListenBuilder(
+      listenable: stacks.notifier,
+      builder: (context, child) =>
+          _buildForController(context, PostListController.get()),
     );
   }
 }
@@ -380,10 +517,7 @@ class _AnimatedAppBar extends StatefulWidget {
 
   final Widget child;
 
-  const _AnimatedAppBar(
-      // ignore: unused_element
-      {required this.controller,
-      required this.child});
+  const _AnimatedAppBar({required this.controller, required this.child});
 
   @override
   State<_AnimatedAppBar> createState() => _AnimatedAppBarState();
@@ -585,53 +719,14 @@ class _PostListPage<T> extends Page<T> {
 
   const _PostListPage({super.key, required this.controller});
 
-  Widget _buildWidget() {
-    final settings = SettingsService.to;
-    final hasBeenDarkMode = settings.isDarkModeRx;
-    final postListType = controller.postListType;
-
-    late final Widget body;
-    switch (postListType) {
-      case PostListType.thread:
-      case PostListType.onlyPoThread:
-        body = ThreadBody(controller as ThreadTypeController);
-        break;
-      case PostListType.forum:
-      case PostListType.timeline:
-        body = ForumBody(controller as ForumTypeController);
-        break;
-      case PostListType.feed:
-        body = FeedBody(controller as FeedController);
-        break;
-      case PostListType.history:
-        body = HistoryBody(controller as HistoryController);
-        break;
-      case PostListType.taggedPostList:
-        body = TaggedPostListBody(controller as TaggedPostListController);
-        break;
-    }
-
-    return Obx(
-      () {
-        final theme = Get.theme;
-
-        return Material(
-          color: hasBeenDarkMode.value
-              ? (postListType.isThreadType
-                  ? theme.cardColor
-                  : theme.scaffoldBackgroundColor)
-              : theme.scaffoldBackgroundColor,
-          child: body,
-        );
-      },
-    );
-  }
-
   @override
   Route<T> createRoute(BuildContext context) => AppPageRoute(
         settings: this,
         maintainState: false,
-        builder: (context) => _buildWidget(),
+        builder: (context) => PostListScope(
+          controller: controller,
+          child: _buildBodyWidgetForController(controller),
+        ),
       );
 
   @override
@@ -645,11 +740,173 @@ class _PostListPage<T> extends Page<T> {
   int get hashCode => Object.hash(key, controller);
 }
 
+class _SplitWorkspacePage<T> extends Page<T> {
+  final int tabIndex;
+  final bool hasTopTabBar;
+
+  const _SplitWorkspacePage({
+    super.key,
+    required this.tabIndex,
+    required this.hasTopTabBar,
+  });
+
+  @override
+  Route<T> createRoute(BuildContext context) => AppPageRoute(
+        settings: this,
+        maintainState: true,
+        builder: (context) => _SplitWorkspaceBody(
+          tabIndex: tabIndex,
+          hasTopTabBar: hasTopTabBar,
+        ),
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is _SplitWorkspacePage<T> &&
+          key == other.key &&
+          tabIndex == other.tabIndex &&
+          hasTopTabBar == other.hasTopTabBar);
+
+  @override
+  int get hashCode => Object.hash(key, tabIndex, hasTopTabBar);
+}
+
+class _SplitWorkspaceBody extends StatelessWidget {
+  final int tabIndex;
+  final bool hasTopTabBar;
+
+  const _SplitWorkspaceBody({
+    required this.tabIndex,
+    required this.hasTopTabBar,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final stacks = ControllerStacksService.to;
+    final settings = SettingsService.to;
+
+    return ListenBuilder(
+      listenable: stacks.getStackNotifier(tabIndex),
+      builder: (context, _) {
+        final part = stacks.partitionForSplitView(tabIndex);
+
+        // 若该标签页全是串详情（例如“在新标签页打开串”），单面板居中展示
+        if (part.master == null) {
+          final topDetail = part.details.last;
+          return Column(
+            children: [
+              PostListAppBar(
+                explicitController: topDetail.controller,
+                isSplitPane: true,
+                useDockedSidebar: true,
+                hasTopTabBar: hasTopTabBar,
+                customOnPop: part.details.length > 1
+                    ? () => postListPop(tabIndex)
+                    : null,
+              ),
+              Expanded(
+                child: PostListScope(
+                  key: ValueKey<int>(topDetail.key),
+                  controller: topDetail.controller,
+                  isDetailPane: true,
+                  child: _buildBodyWidgetForController(topDetail.controller),
+                ),
+              ),
+            ],
+          );
+        }
+
+        final master = part.master!;
+        final topDetail = part.details.isNotEmpty ? part.details.last : null;
+
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final totalWidth = constraints.maxWidth;
+            return Obx(() {
+              final ratio = settings.splitPaneRatioRx;
+              final masterWidth = (totalWidth * ratio)
+                  .clamp(280.0, max(280.0, totalWidth - 320.0))
+                  .toDouble();
+
+              return Row(
+                children: [
+                  SizedBox(
+                    width: masterWidth,
+                    child: Column(
+                      children: [
+                        PostListAppBar(
+                          explicitController: master.controller,
+                          isSplitPane: true,
+                          useDockedSidebar: true,
+                          hasTopTabBar: hasTopTabBar,
+                          customOnPop: part.masterIndex > 0
+                              ? () => stacks.popMasterController(tabIndex)
+                              : null,
+                        ),
+                        Expanded(
+                          child: PostListScope(
+                            key: ValueKey<int>(master.key),
+                            controller: master.controller,
+                            isMasterPane: true,
+                            child:
+                                _buildBodyWidgetForController(master.controller),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SplitPaneDivider(totalWidth: totalWidth),
+                  Expanded(
+                    child: topDetail != null
+                        ? Column(
+                            children: [
+                              PostListAppBar(
+                                explicitController: topDetail.controller,
+                                isSplitPane: true,
+                                useDockedSidebar: true,
+                                hasTopTabBar: hasTopTabBar,
+                                customOnPop: part.details.length > 1
+                                    ? () => postListPop(tabIndex)
+                                    : null,
+                                onCloseDetail: () =>
+                                    stacks.closeDetailThreads(tabIndex),
+                              ),
+                              Expanded(
+                                child: PostListScope(
+                                  key: ValueKey<int>(topDetail.key),
+                                  controller: topDetail.controller,
+                                  isDetailPane: true,
+                                  child: _buildBodyWidgetForController(
+                                      topDetail.controller),
+                                ),
+                              ),
+                            ],
+                          )
+                        : const EmptyDetailPane(),
+                  ),
+                ],
+              );
+            });
+          },
+        );
+      },
+    );
+  }
+}
+
 class PostListPage extends StatefulWidget {
   static final GlobalKey<PostListPageState> pageKey =
       GlobalKey<PostListPageState>();
 
-  const PostListPage({super.key});
+  final bool isSplitView;
+  final bool hasTopTabBar;
+
+  const PostListPage({
+    super.key,
+    this.isSplitView = false,
+    this.hasTopTabBar = false,
+  });
 
   @override
   State<PostListPage> createState() => PostListPageState();
@@ -659,7 +916,9 @@ class PostListPageState extends State<PostListPage> {
   late final PageController _pageController;
 
   void jumpToPage(int page) {
-    _pageController.jumpToPage(page);
+    if (_pageController.hasClients) {
+      _pageController.jumpToPage(page);
+    }
     ControllerStacksService.to.index = page;
   }
 
@@ -681,6 +940,20 @@ class PostListPageState extends State<PostListPage> {
       listenable: Listenable.merge(
           [stacks.getStackNotifier(index), settings.maxPagesEachTabListenable]),
       builder: (context, child) {
+        if (widget.isSplitView) {
+          return Navigator(
+            key: Get.nestedKey(stacks.getKeyId(index)),
+            pages: [
+              _SplitWorkspacePage(
+                key: ValueKey<String>('split_${stacks.getKeyId(index)}'),
+                tabIndex: index,
+                hasTopTabBar: widget.hasTopTabBar,
+              ),
+            ],
+            onPopPage: (route, result) => route.didPop(result),
+          );
+        }
+
         final controllers = stacks.getControllers(index);
         final Iterable<ControllerData> pageControllers =
             (settings.maxPagesEachTab > 0 &&
@@ -727,7 +1000,7 @@ class PostListPageState extends State<PostListPage> {
   @override
   Widget build(BuildContext context) {
     final stacks = ControllerStacksService.to;
-    final scaffold = Scaffold.of(context);
+    final scaffold = Scaffold.maybeOf(context);
 
     debugPrint('build page');
 
@@ -740,7 +1013,10 @@ class PostListPageState extends State<PostListPage> {
       ),
     );
 
-    return GetPlatform.isDesktop
+    return (!widget.isSplitView &&
+            GetPlatform.isDesktop &&
+            scaffold != null &&
+            scaffold.hasDrawer)
         ? SwipeDetector(
             onSwipeLeft: (offset) => scaffold.openEndDrawer(),
             onSwipeRight: (offset) => scaffold.openDrawer(),
@@ -755,10 +1031,7 @@ class _SaveDraftDialog extends StatelessWidget {
 
   final bool canPost;
 
-  const _SaveDraftDialog(
-      // ignore: unused_element
-      {required this.controller,
-      required this.canPost});
+  const _SaveDraftDialog({required this.controller, required this.canPost});
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -809,12 +1082,15 @@ class _SaveDraftDialog extends StatelessWidget {
 class _EditPostBottomSheet extends StatelessWidget {
   final EditPostController? controller;
 
+  final PostListController? targetListController;
+
   final double height;
 
-  const _EditPostBottomSheet(
-      // ignore: unused_element
-      {this.controller,
-      required this.height});
+  const _EditPostBottomSheet({
+    this.controller,
+    this.targetListController,
+    required this.height,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -826,19 +1102,69 @@ class _EditPostBottomSheet extends StatelessWidget {
         ),
       );
     } else {
-      final controller = PostListController.get();
+      final listController = targetListController ?? PostListController.get();
 
       return SingleChildScrollViewWithScrollbar(
         child: EditPost(
-          postList: PostList.fromController(controller),
+          postList: PostList.fromController(listController),
           height: height,
-          forumId: controller.forumId,
-          poUserHash: controller is ThreadTypeController
-              ? controller.mainPost?.userHash
+          forumId: listController.forumId,
+          poUserHash: listController is ThreadTypeController
+              ? listController.mainPost?.userHash
               : null,
         ),
       );
     }
+  }
+}
+
+class _WideEditPostDialog extends StatelessWidget {
+  final EditPostController? controller;
+  final PostListController? targetListController;
+
+  const _WideEditPostDialog({
+    this.controller,
+    this.targetListController,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final dialogHeight = (media.size.height * 0.68).clamp(360.0, 620.0);
+    final listController = targetListController ?? PostListController.get();
+
+    final Widget editor = controller != null
+        ? EditPost.fromController(
+            controller: controller!,
+            height: dialogHeight,
+          )
+        : EditPost(
+            postList: PostList.fromController(listController),
+            height: dialogHeight,
+            forumId: listController.forumId,
+            poUserHash: listController is ThreadTypeController
+                ? listController.mainPost?.userHash
+                : null,
+          );
+
+    return Dialog(
+      insetPadding:
+          const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.0)),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppResponsive.composerDialogMaxWidth,
+          maxHeight: dialogHeight + 16.0,
+        ),
+        child: SingleChildScrollViewWithScrollbar(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4.0),
+            child: editor,
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -848,25 +1174,31 @@ class BottomSheetController {
 
   final Rxn<PersistentBottomSheetController> _bottomSheetController = Rxn(null);
 
+  final RxBool _isWideDialogOpen = false.obs;
+
   set _controller(PersistentBottomSheetController? controller) =>
       _bottomSheetController.value = controller;
 
-  bool get isShownRx => _bottomSheetController.value != null;
+  bool get isShownRx =>
+      _bottomSheetController.value != null || _isWideDialogOpen.value;
 
-  Future<void>? get closed =>
-      isShownRx ? _bottomSheetController.value!.closed : null;
+  bool get isBottomSheetShownRx => _bottomSheetController.value != null;
+
+  Future<void>? get closed => _bottomSheetController.value?.closed;
 
   BottomSheetController();
 
   void close() {
-    if (isShownRx) {
+    if (_bottomSheetController.value != null) {
       _bottomSheetController.value!.close();
+    } else if (_isWideDialogOpen.value) {
+      Get.back();
     }
   }
 }
 
 typedef _ShowEditPostBottomSheetCallback = void Function(
-    [EditPostController? controller]);
+    [EditPostController? controller, PostListController? targetListController]);
 
 class EditPostBottomSheetController extends BottomSheetController {
   _ShowEditPostBottomSheetCallback? _showEditPost;
@@ -875,12 +1207,14 @@ class EditPostBottomSheetController extends BottomSheetController {
 
   void showEditPost([EditPostController? controller]) =>
       _showEditPost?.call(controller);
+
+  void showForPostList(PostListController targetListController) =>
+      _showEditPost?.call(null, targetListController);
 }
 
 class _PostListFloatingButton extends StatefulWidget {
   final double bottomSheetHeight;
 
-  // ignore: unused_element
   const _PostListFloatingButton({required this.bottomSheetHeight});
 
   @override
@@ -894,47 +1228,96 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
   static EditPostBottomSheetController get _editPostController =>
       BottomSheetController.editPostController;
 
-  static bool get _hasBottomSheet => _editPostController.isShownRx;
+  static bool get _hasBottomSheet => _editPostController.isBottomSheetShownRx;
 
   static EditPostCallback? get _editPost => EditPostCallback.bottomSheet;
 
-  void _toggleEditPostBottomSheet([EditPostController? controller]) {
-    if (mounted) {
-      if (!_hasBottomSheet) {
-        _editPostController._controller = showBottomSheet(
-          context: context,
-          shape: Border(
-              top: BorderSide(
-                  width: 0.5,
-                  color: DividerTheme.of(context).color ??
-                      Theme.of(context).dividerColor)),
-          builder: (context) => _EditPostBottomSheet(
-              controller: controller, height: widget.bottomSheetHeight),
-        );
+  Future<void> _openWideComposerDialog([
+    EditPostController? controller,
+    PostListController? targetListController,
+  ]) async {
+    if (_editPostController._isWideDialogOpen.value) {
+      Get.back();
+      return;
+    }
 
-        _editPostController.closed?.then((value) async {
-          _editPostController._controller = null;
+    _editPostController._isWideDialogOpen.value = true;
+    await Get.dialog<bool>(
+      _WideEditPostDialog(
+        controller: controller,
+        targetListController: targetListController,
+      ),
+      barrierDismissible: true,
+    );
+    _editPostController._isWideDialogOpen.value = false;
 
-          if (_editPost != null) {
-            final isPosted = _editPost!.isPosted();
-            if (!isPosted) {
-              final controller = _editPost!.toController();
-              final postListController = PostListController.get();
-              if ((controller.hasText || controller.isImagePainted) &&
-                  !(await Get.dialog<bool>(_SaveDraftDialog(
-                          controller: controller,
-                          canPost: postListController.canPost)) ??
-                      false)) {
-                if (postListController.canPost) {
-                  _toggleEditPostBottomSheet(controller);
-                }
+    if (_editPost != null) {
+      final isPosted = _editPost!.isPosted();
+      if (!isPosted) {
+        final draftController = _editPost!.toController();
+        final postListController =
+            targetListController ?? PostListController.get();
+        if ((draftController.hasText || draftController.isImagePainted) &&
+            !(await Get.dialog<bool>(_SaveDraftDialog(
+                    controller: draftController,
+                    canPost: postListController.canPost)) ??
+                false)) {
+          if (postListController.canPost && mounted) {
+            await _openWideComposerDialog(draftController, targetListController);
+          }
+        }
+      }
+    }
+  }
+
+  void _toggleEditPostBottomSheet([
+    EditPostController? controller,
+    PostListController? targetListController,
+  ]) {
+    if (!mounted) return;
+
+    if (AppResponsive.isWide(context)) {
+      _openWideComposerDialog(controller, targetListController);
+      return;
+    }
+
+    if (!_hasBottomSheet) {
+      _editPostController._controller = showBottomSheet(
+        context: context,
+        shape: Border(
+            top: BorderSide(
+                width: 0.5,
+                color: DividerTheme.of(context).color ??
+                    Theme.of(context).dividerColor)),
+        builder: (context) => _EditPostBottomSheet(
+          controller: controller,
+          targetListController: targetListController,
+          height: widget.bottomSheetHeight,
+        ),
+      );
+
+      _editPostController.closed?.then((value) async {
+        _editPostController._controller = null;
+
+        if (_editPost != null) {
+          final isPosted = _editPost!.isPosted();
+          if (!isPosted) {
+            final controller = _editPost!.toController();
+            final postListController = PostListController.get();
+            if ((controller.hasText || controller.isImagePainted) &&
+                !(await Get.dialog<bool>(_SaveDraftDialog(
+                        controller: controller,
+                        canPost: postListController.canPost)) ??
+                    false)) {
+              if (postListController.canPost) {
+                _toggleEditPostBottomSheet(controller);
               }
             }
           }
-        });
-      } else {
-        _editPostController.close();
-      }
+        }
+      });
+    } else {
+      _editPostController.close();
     }
   }
 
@@ -981,9 +1364,12 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
         settings.floatingButtonSettingListenable,
       ]),
       builder: (context, child) => Obx(() {
+        final activeController = PostListController.get();
         final Widget floatingButton = FloatingActionButton(
           heroTag: null,
-          tooltip: _hasBottomSheet ? '收起' : '发串',
+          tooltip: _hasBottomSheet
+              ? '收起'
+              : (activeController.isThreadType ? '回串' : '发串'),
           onPressed: () {
             if (data.isKeyboardVisible && _hasBottomSheet) {
               FocusManager.instance.primaryFocus?.unfocus();
@@ -1002,10 +1388,10 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
                       !(settings.hideFloatingButton ||
                           (settings.autoHideFloatingButton &&
                               PostListController.isScrollingDown))) &&
-                  PostListController.get().canPost)
+                  activeController.canPost)
               ? Padding(
-                  padding: EdgeInsets.only(
-                      bottom: _hasBottomSheet ? _diameter : 0.0),
+                  padding:
+                      EdgeInsets.only(bottom: _hasBottomSheet ? _diameter : 0.0),
                   child: FloatingButtonGuide(floatingButton),
                 )
               : const SizedBox.shrink(),
@@ -1108,6 +1494,22 @@ class _PostListViewState extends State<PostListView>
     }
   }
 
+  bool _isTextInputFocused() {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus?.context == null) return false;
+    return focus!.context!.widget is EditableText ||
+        focus.context!.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  void _refreshCurrent() {
+    final c = PostListController.get();
+    if (c.isThreadType) {
+      c.refresh();
+    } else {
+      c.refreshPage(c.page);
+    }
+  }
+
   @override
   void didChangeMetrics() => PersistentDataService.to.updateKeyboardHeight();
 
@@ -1151,6 +1553,12 @@ class _PostListViewState extends State<PostListView>
               return;
             }
 
+            if (stacks.isSplitViewActive.value &&
+                stacks.controllersCount() > 1) {
+              postListPop();
+              return;
+            }
+
             if (postListkey()?.currentState?.canPop() ?? false) {
               postListPop();
 
@@ -1163,124 +1571,219 @@ class _PostListViewState extends State<PostListView>
                 const Duration(seconds: 2), () => canPop.value = false);
           }
         },
-        child: LayoutBuilder(builder: (context, constraints) {
-          final theme = Theme.of(context);
-          final media = MediaQuery.of(context);
-          PostListView.padding = Rx(media.padding);
-          PostListView.viewPadding = Rx(media.viewPadding);
-          final topPadding = media.padding.top;
-          final width = constraints.maxWidth;
-          final height = constraints.maxHeight;
-          final bottomSheetHeight = height * 0.4;
-
-          return Obx(() {
-            if (blacklist.isReady.value &&
-                data.isReady.value &&
-                drafts.isReady.value &&
-                emoticons.isReady.value &&
-                forums.isReady.value &&
-                settings.isReady.value &&
-                stacks.isReady.value &&
-                tagService.isReady.value &&
-                time.isReady.value &&
-                user.isReady.value &&
-                client.hasSetWhetherUseBackupApi.value &&
-                (!PersistentDataService.isFirstLaunched ||
-                    client.isReady.value)) {
-              if (_isInitial) {
-                // 出现用户指导时更新和公告延后显示
-                if (!SettingsService.shouldShowGuide) {
-                  WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-                    if (mounted) {
-                      CheckAppVersionService.to.checkAppVersion();
-                    }
-                  });
-
-                  // 公告的显示需要 postList 的 navigator
-                  WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-                    if (mounted) {
-                      data.showNotice();
-                    }
-                  });
-                }
-
-                data.firstLaunched = false;
-                _isInitial = false;
+        child: CallbackShortcuts(
+          bindings: <ShortcutActivator, VoidCallback>{
+            const SingleActivator(LogicalKeyboardKey.f5): _refreshCurrent,
+            const SingleActivator(LogicalKeyboardKey.escape): () {
+              if (_isTextInputFocused()) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                return;
               }
+              if (postListkey()?.currentState?.canPop() ?? false) {
+                postListBack();
+              } else if (stacks.controllersCount() > 1) {
+                postListPop();
+              }
+            },
+          },
+          child: Focus(
+            autofocus: true,
+            child: LayoutBuilder(builder: (context, constraints) {
+              final theme = Theme.of(context);
+              final media = MediaQuery.of(context);
+              PostListView.padding = Rx(media.padding);
+              PostListView.viewPadding = Rx(media.viewPadding);
+              final topPadding = media.padding.top;
+              final width = constraints.maxWidth;
+              final height = constraints.maxHeight;
+              final bottomSheetHeight = height * 0.4;
 
-              Widget body = Column(
-                children: [
-                  Expanded(child: PostListPage(key: PostListPage.pageKey)),
-                  if (_editPostBSController.isShownRx)
-                    SizedBox(height: bottomSheetHeight),
-                ],
-              );
+              return Obx(() {
+                if (blacklist.isReady.value &&
+                    data.isReady.value &&
+                    drafts.isReady.value &&
+                    emoticons.isReady.value &&
+                    forums.isReady.value &&
+                    settings.isReady.value &&
+                    stacks.isReady.value &&
+                    tagService.isReady.value &&
+                    time.isReady.value &&
+                    user.isReady.value &&
+                    client.hasSetWhetherUseBackupApi.value &&
+                    (!PersistentDataService.isFirstLaunched ||
+                        client.isReady.value)) {
+                  final bool useDockedSidebar =
+                      AppResponsive.useDockedSidebar(width);
+                  final bool canSplit = AppResponsive.canUseSplitView(width) &&
+                      settings.wideLayoutModeRx == 0;
+                  final bool showTopTabBar =
+                      useDockedSidebar && settings.showWideTabBarRx;
 
-              if (settings.autoHideAppBarRx) {
-                body = Stack(
-                  children: [
-                    if (topPadding > 0.0)
-                      Padding(
-                        padding: EdgeInsets.only(top: topPadding),
-                        child: body,
-                      )
-                    else
-                      body,
-                    if (topPadding > 0.0)
-                      Padding(
-                        padding: EdgeInsets.only(top: topPadding),
-                        child: const PostListAppBar(),
-                      )
-                    else
-                      const PostListAppBar(),
-                    if (topPadding > 0.0)
-                      Container(
-                        width: double.infinity,
-                        height: topPadding,
-                        color: theme.primaryColor,
+                  if (stacks.isSplitViewActive.value != canSplit) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (stacks.isSplitViewActive.value != canSplit) {
+                        stacks.isSplitViewActive.value = canSplit;
+                      }
+                    });
+                  }
+
+                  if (_isInitial) {
+                    if (useDockedSidebar && SettingsService.shouldShowGuide) {
+                      SettingsService.shouldShowGuide = false;
+                    }
+                    // 出现用户指导时更新和公告延后显示
+                    if (!SettingsService.shouldShowGuide) {
+                      WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
+                        if (mounted) {
+                          CheckAppVersionService.to.checkAppVersion();
+                        }
+                      });
+
+                      // 公告的显示需要 postList 的 navigator
+                      WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
+                        if (mounted) {
+                          data.showNotice();
+                        }
+                      });
+                    }
+
+                    data.firstLaunched = false;
+                    _isInitial = false;
+                  }
+
+                  Widget workspaceBody = Column(
+                    children: [
+                      if (showTopTabBar) const WideTabBar(),
+                      if (!canSplit && !settings.autoHideAppBarRx)
+                        PostListAppBar(
+                          useDockedSidebar: useDockedSidebar,
+                          hasTopTabBar: showTopTabBar,
+                        ),
+                      Expanded(
+                        child: PostListPage(
+                          key: PostListPage.pageKey,
+                          isSplitView: canSplit,
+                          hasTopTabBar: showTopTabBar,
+                        ),
                       ),
-                  ],
-                );
-              }
+                      if (_editPostBSController.isBottomSheetShownRx)
+                        SizedBox(height: bottomSheetHeight),
+                    ],
+                  );
 
-              final Widget scaffold = Scaffold(
-                key: PostListView._scaffoldKey,
-                primary: !settings.autoHideAppBarRx,
-                appBar:
-                    !settings.autoHideAppBarRx ? const PostListAppBar() : null,
-                body: body,
-                drawerEnableOpenDragGesture: !data.isKeyboardVisible,
-                endDrawerEnableOpenDragGesture: !data.isKeyboardVisible,
-                drawerEdgeDragWidth: width * settings.drawerEdgeDragWidthRatioRx,
-                drawer: AppDrawer(width: width),
-                endDrawer: AppEndDrawer(width: width),
-                floatingActionButton: _PostListFloatingButton(
-                    bottomSheetHeight: bottomSheetHeight),
-              );
+                  if (!canSplit && settings.autoHideAppBarRx) {
+                    final effectiveTop = showTopTabBar ? 0.0 : topPadding;
+                    workspaceBody = Column(
+                      children: [
+                        if (showTopTabBar) const WideTabBar(),
+                        Expanded(
+                          child: Stack(
+                            children: [
+                              if (effectiveTop > 0.0)
+                                Padding(
+                                  padding: EdgeInsets.only(top: effectiveTop),
+                                  child: PostListPage(
+                                    key: PostListPage.pageKey,
+                                    isSplitView: false,
+                                    hasTopTabBar: showTopTabBar,
+                                  ),
+                                )
+                              else
+                                PostListPage(
+                                  key: PostListPage.pageKey,
+                                  isSplitView: false,
+                                  hasTopTabBar: showTopTabBar,
+                                ),
+                              if (effectiveTop > 0.0)
+                                Padding(
+                                  padding: EdgeInsets.only(top: effectiveTop),
+                                  child: PostListAppBar(
+                                    useDockedSidebar: useDockedSidebar,
+                                    hasTopTabBar: showTopTabBar,
+                                  ),
+                                )
+                              else
+                                PostListAppBar(
+                                  useDockedSidebar: useDockedSidebar,
+                                  hasTopTabBar: showTopTabBar,
+                                ),
+                              if (effectiveTop > 0.0)
+                                Container(
+                                  width: double.infinity,
+                                  height: effectiveTop,
+                                  color: theme.primaryColor,
+                                ),
+                            ],
+                          ),
+                        ),
+                        if (_editPostBSController.isBottomSheetShownRx)
+                          SizedBox(height: bottomSheetHeight),
+                      ],
+                    );
+                  }
 
-              return SettingsService.isShowGuide
-                  ? ShowCaseWidget(
-                      onFinish: _showCase,
-                      builder: (context) {
-                        _showCaseState = ShowCaseWidget.of(context);
+                  final Widget fullBody = useDockedSidebar
+                      ? Row(
+                          children: [
+                            const WideSidebar(),
+                            Expanded(child: workspaceBody),
+                          ],
+                        )
+                      : workspaceBody;
 
-                        return scaffold;
-                      })
-                  : scaffold;
-            } else {
-              return Material(
-                child: Center(
-                  child: Text(
-                    PersistentDataService.isFirstLaunched
-                        ? '启动中，请授予本应用相应权限'
-                        : '启动中',
-                    style: AppTheme.boldRed,
-                  ),
-                ),
-              );
-            }
-          });
-        }),
+                  final Widget scaffold = Scaffold(
+                    key: PostListView._scaffoldKey,
+                    primary: false,
+                    body: fullBody,
+                    drawerEnableOpenDragGesture:
+                        !useDockedSidebar && !data.isKeyboardVisible,
+                    endDrawerEnableOpenDragGesture:
+                        !useDockedSidebar && !data.isKeyboardVisible,
+                    drawerEdgeDragWidth:
+                        width * settings.drawerEdgeDragWidthRatioRx,
+                    drawer: useDockedSidebar ? null : AppDrawer(width: width),
+                    endDrawer:
+                        useDockedSidebar ? null : AppEndDrawer(width: width),
+                    floatingActionButton: _PostListFloatingButton(
+                        bottomSheetHeight: bottomSheetHeight),
+                  );
+
+                  return (!useDockedSidebar && SettingsService.isShowGuide)
+                      ? ShowCaseWidget(
+                          onFinish: _showCase,
+                          builder: (context) {
+                            _showCaseState = ShowCaseWidget.of(context);
+
+                            return scaffold;
+                          })
+                      : scaffold;
+                } else {
+                  return Material(
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            PersistentDataService.isFirstLaunched
+                                ? (kIsWeb ? '正在初始化并连接 X 岛…' : '启动中，请授予本应用相应权限')
+                                : '启动中',
+                            style: AppTheme.boldRed,
+                          ),
+                          const SizedBox(height: 16.0),
+                          const SizedBox(
+                            width: 24.0,
+                            height: 24.0,
+                            child: CircularProgressIndicator(strokeWidth: 2.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+              });
+            }),
+          ),
+        ),
       );
     });
   }

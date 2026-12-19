@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../data/services/settings.dart';
 import '../data/services/user.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../widgets/dialog.dart';
 import '../widgets/forum_name.dart';
@@ -365,21 +366,23 @@ class BasicSettingsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('基本设置')),
-        body: ListView(
-          children: const [
-            _RestoreTabs(),
-            _InitialForum(),
-            _ShowImage(),
-            _ShowLargeImageInPost(),
-            _Watermark(),
-            _AutoJump(),
-            _AfterPostRefresh(),
-            _DismissibleTab(),
-            _SelectCookieBeforePost(),
-            _ForbidDuplicatedPosts(),
-            _FeedId(),
-            _UseHtmlFeed(),
-          ],
+        body: ResponsivePageBody(
+          child: ListView(
+            children: const [
+              _RestoreTabs(),
+              _InitialForum(),
+              _ShowImage(),
+              _ShowLargeImageInPost(),
+              _Watermark(),
+              _AutoJump(),
+              _AfterPostRefresh(),
+              _DismissibleTab(),
+              _SelectCookieBeforePost(),
+              _ForbidDuplicatedPosts(),
+              _FeedId(),
+              _UseHtmlFeed(),
+            ],
+          ),
         ),
       );
 }

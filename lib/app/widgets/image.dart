@@ -1,8 +1,7 @@
-import 'dart:typed_data';
-
 import 'package:align_positioned/align_positioned.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
@@ -19,17 +18,21 @@ import '../routes/routes.dart';
 import '../utils/extensions.dart';
 import '../utils/image.dart';
 import '../utils/navigation.dart';
+import '../utils/platform_file.dart';
 import '../utils/toast.dart';
 import 'dialog.dart';
 import 'loading.dart';
+import 'post_list_scope.dart';
 
 double? _getWidgetOffset(BuildContext context) {
   final renderBox = context.findRenderObject();
   if (renderBox != null) {
     final viewport = RenderAbstractViewport.of(renderBox);
     var offset = viewport.getOffsetToReveal(renderBox, 0.0).offset;
-    if (SettingsService.to.autoHideAppBar) {
-      offset -= PostListController.get().appBarHeight;
+    final controller = PostListScope.controllerOf(context);
+    if (SettingsService.to.autoHideAppBar &&
+        !controller.isThreadType) {
+      offset -= controller.appBarHeight;
     }
 
     return offset;
@@ -80,7 +83,7 @@ class _RawThumbImage extends StatelessWidget {
         child: CachedNetworkImage(
           imageUrl: imageUrl,
           cacheKey: cacheKey,
-          cacheManager: XdnmbImageCacheManager(),
+          cacheManager: xdnmbImageCacheManagerOrNull,
           fit: BoxFit.contain,
           progressIndicatorBuilder: progressIndicatorBuilder,
           errorWidget: errorWidget,
@@ -196,8 +199,9 @@ class _LargeImageState extends State<_LargeImage> {
   void _jumpToPosition(BuildContext context) {
     final offset = _getWidgetOffset(context);
     if (offset != null) {
-      final scrollController = PostListController.get().scrollController;
-      if (scrollController != null) {
+      final scrollController =
+          PostListScope.controllerOf(context).scrollController;
+      if (scrollController != null && scrollController.hasClients) {
         final position = scrollController.position;
         if (offset < position.pixels) {
           scrollController.jumpTo(
@@ -211,7 +215,7 @@ class _LargeImageState extends State<_LargeImage> {
   Widget build(BuildContext context) => CachedNetworkImage(
         imageUrl: _post.imageUrl!,
         cacheKey: _post.imageKey!,
-        cacheManager: XdnmbImageCacheManager(),
+        cacheManager: xdnmbImageCacheManagerOrNull,
         progressIndicatorBuilder: (context, url, progress) =>
             AlignPositioned.relative(
           alignment: Alignment.center,
@@ -332,14 +336,14 @@ class _ThumbImageState extends State<ThumbImage> {
   }
 
   void _setScrollPosition() =>
-      _onTapScrollPosition = PostListController.getScrollPosition();
+      _onTapScrollPosition = PostListController.getScrollPosition(context);
 
   void _jumpToPosition() {
     final offset = _getWidgetOffset(context);
     if (offset != null) {
-      final controller = PostListController.get();
+      final controller = PostListScope.controllerOf(context);
       final scrollController = controller.scrollController;
-      if (scrollController != null) {
+      if (scrollController != null && scrollController.hasClients) {
         final position = scrollController.position;
         final pixels = position.pixels;
         var pos = _onTapScrollPosition;
@@ -415,6 +419,10 @@ class _ThumbImageState extends State<ThumbImage> {
 }
 
 Future<void> pickImage(ValueSetter<String> onPickImage) async {
+  if (kIsWeb) {
+    showToast('当前网页环境请使用字节流图片选择器');
+    return;
+  }
   final data = PersistentDataService.to;
   final image = ImageService.to;
 
@@ -448,6 +456,63 @@ Future<void> pickImage(ValueSetter<String> onPickImage) async {
   }
 }
 
+class PickedImageResult {
+  final String name;
+  final Uint8List bytes;
+  final String? path;
+
+  const PickedImageResult({
+    required this.name,
+    required this.bytes,
+    this.path,
+  });
+}
+
+Future<void> pickImageBytes(ValueSetter<PickedImageResult> onPick) async {
+  final data = PersistentDataService.to;
+  final image = ImageService.to;
+
+  if (image.hasStoragePermission && image.hasPhotoLibraryPermission) {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        dialogTitle: '霞岛EX',
+        initialDirectory:
+            (!kIsWeb && GetPlatform.isDesktop) ? data.pictureDirectory : null,
+        type: (!kIsWeb && GetPlatform.isIOS) ? FileType.image : FileType.custom,
+        allowedExtensions: (!kIsWeb && GetPlatform.isIOS)
+            ? null
+            : ['gif', 'jpeg', 'jpg', 'png'],
+        withData: kIsWeb,
+        lockParentWindow: true,
+      );
+
+      if (result != null && result.files.isNotEmpty) {
+        final file = result.files.single;
+        Uint8List? bytes = file.bytes;
+        String? path;
+        if (!kIsWeb) {
+          path = file.path;
+          if (path != null && GetPlatform.isDesktop) {
+            data.pictureDirectory = p.dirname(path);
+          }
+          if (bytes == null && path != null) {
+            bytes = await readLocalFileBytes(path);
+          }
+        }
+        if (bytes != null) {
+          onPick(PickedImageResult(name: file.name, bytes: bytes, path: path));
+        } else {
+          showToast('无法读取所选图片数据');
+        }
+      }
+    } catch (e) {
+      showToast('选取图片失败：$e');
+    }
+  } else {
+    showToast('没有权限读取图片');
+  }
+}
+
 class PickImage extends StatelessWidget {
   /// 选取图片后调用，参数为图片路径
   final ValueSetter<String> onPickImage;
@@ -458,6 +523,19 @@ class PickImage extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
         tooltip: '加载图片',
         onPressed: () => pickImage(onPickImage),
+        icon: const Icon(Icons.image),
+      );
+}
+
+class PickImageBytes extends StatelessWidget {
+  final ValueSetter<PickedImageResult> onPickImage;
+
+  const PickImageBytes({super.key, required this.onPickImage});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        tooltip: '加载图片',
+        onPressed: () => pickImageBytes(onPickImage),
         icon: const Icon(Icons.image),
       );
 }

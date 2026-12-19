@@ -1,17 +1,22 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import '../data/models/controller.dart';
 import '../data/models/cookie.dart';
-import '../data/models/emoticon.dart';
 import '../data/models/draft.dart';
+import '../data/models/emoticon.dart';
 import '../data/models/forum.dart';
 import '../data/models/tag.dart';
 import 'directory.dart';
 
 /// 初始化 Hive 数据库
 Future<void> initHive() async {
-  Hive.init(databaseDirectory);
+  if (kIsWeb) {
+    await Hive.initFlutter();
+  } else {
+    Hive.init(databaseDirectory);
+  }
 
   Hive.registerAdapter<ForumData>(ForumDataAdapter());
   Hive.registerAdapter<CookieData>(CookieDataAdapter());

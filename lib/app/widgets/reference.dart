@@ -7,6 +7,8 @@ import '../data/services/xdnmb_client.dart';
 import '../routes/routes.dart';
 import '../utils/exception.dart';
 import '../utils/extensions.dart';
+import '../utils/navigation.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
 import '../utils/url.dart';
@@ -93,7 +95,11 @@ class _ReferenceCardState extends State<ReferenceCard> {
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => Card(
+        builder: (context, constraints) => ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: AppResponsive.composerDialogMaxWidth,
+          ),
+          child: Card(
           margin: const EdgeInsets.symmetric(horizontal: 20.0),
           child: Padding(
             padding: const EdgeInsets.all(5.0),
@@ -148,17 +154,20 @@ class _ReferenceCardState extends State<ReferenceCard> {
                                       padding: const EdgeInsets.only(
                                           right: 5.0, bottom: 5.0),
                                       child: TextButton(
-                                        onPressed: () => AppRoutes.toThread(
-                                          mainPostId: mainPostId,
-                                          page: data.page ?? 1,
-                                          jumpToId: (!data.isMainPost &&
-                                                  data.page != null)
-                                              ? reference.id
-                                              : null,
-                                          mainPost: reference.id == mainPostId
-                                              ? reference
-                                              : null,
-                                        ),
+                                        onPressed: () {
+                                          popAllPopup();
+                                          AppRoutes.toThread(
+                                            mainPostId: mainPostId,
+                                            page: data.page ?? 1,
+                                            jumpToId: (!data.isMainPost &&
+                                                    data.page != null)
+                                                ? reference.id
+                                                : null,
+                                            mainPost: reference.id == mainPostId
+                                                ? reference
+                                                : null,
+                                          );
+                                        },
                                         child: const Text('跳转原串'),
                                       ),
                                     ),
@@ -209,6 +218,7 @@ class _ReferenceCardState extends State<ReferenceCard> {
               },
             ),
           ),
+        ),
         ),
       );
 }
