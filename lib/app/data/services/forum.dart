@@ -65,10 +65,52 @@ class _ForumValue {
   int get hashCode => Object.hash(name, displayName, maxPage, isDeprecated);
 }
 
+/// 单个分组及其下属版块列表
+class ForumGroupSection {
+  final ForumGroupData group;
+
+  final List<ForumData> forums;
+
+  const ForumGroupSection({required this.group, required this.forums});
+
+  bool containsForum(int? forumId, bool isTimeline) =>
+      forumId != null &&
+      forums.any((f) => f.id == forumId && f.isTimeline == isTimeline);
+}
+
+/// 侧边栏分组版块列表渲染项（扁平化供 `ListView.builder` 懒加载并保持滚动位置）
+sealed class ForumSidebarItem {
+  const ForumSidebarItem();
+}
+
+class ForumSidebarGroupHeader extends ForumSidebarItem {
+  final ForumGroupSection section;
+
+  final bool isGuideTarget;
+
+  const ForumSidebarGroupHeader({
+    required this.section,
+    this.isGuideTarget = false,
+  });
+}
+
+class ForumSidebarForumTile extends ForumSidebarItem {
+  final ForumData forum;
+
+  final bool isGuideTarget;
+
+  const ForumSidebarForumTile({
+    required this.forum,
+    this.isGuideTarget = false,
+  });
+}
+
 class ForumListService extends GetxService {
   static final ForumListService to = Get.find<ForumListService>();
 
   late final Box<ForumData> _forumBox;
+
+  late final Box<ForumGroupData> _forumGroupBox;
 
   final RxBool isReady = false.obs;
 
@@ -79,6 +121,10 @@ class ForumListService extends GetxService {
   /// key 为顺序，value 为 [_forumBox] 里的 index
   final HashMap<int, int> _displayedForumIndexMap = HashMap();
 
+  final List<ForumGroupSection> _displayedGroupSections = <ForumGroupSection>[];
+
+  final List<ForumSidebarItem> _sidebarItems = <ForumSidebarItem>[];
+
   final Notifier displayedForumIndexNotifier = Notifier();
 
   final HashMap<_ForumKey, _ForumValue> _forumMap = HashMap();
@@ -88,6 +134,19 @@ class ForumListService extends GetxService {
 
   int get displayedForumsCount => _displayedForumIndexMap.length;
 
+  bool get hasPersistedForumGroups => _forumGroupBox.values
+      .any((g) => !g.isTimelineGroup && !g.isOtherGroup);
+
+  Iterable<ForumGroupData> get forumGroups => _forumGroupBox.values;
+
+  List<ForumGroupSection> get displayedGroupSections =>
+      List.unmodifiable(_displayedGroupSections);
+
+  List<ForumSidebarItem> get sidebarItems => List.unmodifiable(_sidebarItems);
+
+  bool get hasAnyCollapsedGroup =>
+      _displayedGroupSections.any((s) => !s.group.isExpanded);
+
   Iterable<ForumData> get forums => _forumBox.values;
 
   Iterable<ForumData> get displayedForums =>
@@ -95,6 +154,154 @@ class ForumListService extends GetxService {
 
   Iterable<ForumData> get hiddenForums =>
       forums.where((forum) => forum.isHidden);
+
+  /// 将版块按网页版 / API 分组结构归类（纯函数，便于复用与单元测试）
+  @visibleForTesting
+  static List<ForumGroupSection> buildGroupSections({
+    required Iterable<ForumGroupData> persistedGroups,
+    required Iterable<ForumData> forums,
+    bool onlyForum = false,
+    bool includeEmptyGroups = false,
+  }) {
+    final filteredForums =
+        (onlyForum ? forums.where((f) => f.isForum) : forums).toList();
+    final groupList = persistedGroups.toList();
+
+    ForumGroupData? timelineGroup;
+    ForumGroupData? otherGroup;
+    final regularGroups = <ForumGroupData>[];
+    for (final g in groupList) {
+      if (g.isTimelineGroup) {
+        timelineGroup = g;
+      } else if (g.isOtherGroup) {
+        otherGroup = g;
+      } else {
+        regularGroups.add(g);
+      }
+    }
+
+    final orderedGroups = <ForumGroupData>[];
+    if (regularGroups.isNotEmpty) {
+      bool addedTimeline = false;
+      for (final g in groupList) {
+        if (g.isOtherGroup) continue;
+        if (g.isTimelineGroup) {
+          if (!onlyForum) {
+            orderedGroups.add(g);
+          }
+          addedTimeline = true;
+        } else {
+          orderedGroups.add(g);
+        }
+      }
+      if (!addedTimeline && !onlyForum) {
+        orderedGroups.insert(0, timelineGroup ?? ForumGroupData.timeline());
+      }
+    } else {
+      if (!onlyForum) {
+        orderedGroups.add(timelineGroup ?? ForumGroupData.timeline());
+      }
+      final seenGroupIds = <int>{};
+      final synthesized = <ForumGroupData>[];
+      for (final f in filteredForums) {
+        if (!f.isTimeline &&
+            f.forumGroupId != null &&
+            seenGroupIds.add(f.forumGroupId!)) {
+          synthesized.add(ForumGroupData.fallback(f.forumGroupId!));
+        }
+      }
+      synthesized.sort((a, b) {
+        final cmp = a.sort.compareTo(b.sort);
+        return cmp != 0 ? cmp : a.id.compareTo(b.id);
+      });
+      orderedGroups.addAll(synthesized);
+    }
+
+    final knownRegularIds = {
+      for (final g in orderedGroups)
+        if (!g.isTimelineGroup && !g.isOtherGroup) g.id,
+    };
+    final buckets = <int, List<ForumData>>{};
+    for (final f in filteredForums) {
+      final int bucketId;
+      if (f.isTimeline) {
+        bucketId = ForumGroupData.timelineGroupId;
+      } else if (f.forumGroupId != null &&
+          knownRegularIds.contains(f.forumGroupId)) {
+        bucketId = f.forumGroupId!;
+      } else {
+        bucketId = ForumGroupData.otherGroupId;
+      }
+      (buckets[bucketId] ??= <ForumData>[]).add(f);
+    }
+
+    final sections = <ForumGroupSection>[];
+    for (final group in orderedGroups) {
+      if (onlyForum && group.isTimelineGroup) continue;
+      final items = buckets[group.id] ?? const <ForumData>[];
+      if (items.isNotEmpty || includeEmptyGroups) {
+        sections.add(ForumGroupSection(group: group, forums: items));
+      }
+    }
+
+    final otherItems = buckets[ForumGroupData.otherGroupId];
+    if (otherItems != null && otherItems.isNotEmpty) {
+      sections.add(ForumGroupSection(
+        group: otherGroup ?? ForumGroupData.other(),
+        forums: otherItems,
+      ));
+    }
+
+    return sections;
+  }
+
+  /// 构建分组列表（用于发串选版块弹窗、启动默认版块弹窗、版块管理等场景）
+  List<ForumGroupSection> groupSectionsFor(
+    Iterable<ForumData> sourceForums, {
+    bool onlyForum = false,
+    bool includeEmptyGroups = false,
+  }) =>
+      buildGroupSections(
+        persistedGroups: _forumGroupBox.values,
+        forums: sourceForums,
+        onlyForum: onlyForum,
+        includeEmptyGroups: includeEmptyGroups,
+      );
+
+  @visibleForTesting
+  static List<ForumSidebarItem> buildSidebarItems(
+      List<ForumGroupSection> sections) {
+    final hasExpandedForum =
+        sections.any((s) => s.group.isExpanded && s.forums.isNotEmpty);
+    bool assignedGuide = false;
+    final items = <ForumSidebarItem>[];
+
+    for (final section in sections) {
+      final headerGuide = !hasExpandedForum && !assignedGuide;
+      if (headerGuide) {
+        assignedGuide = true;
+      }
+      items.add(ForumSidebarGroupHeader(
+        section: section,
+        isGuideTarget: headerGuide,
+      ));
+
+      if (section.group.isExpanded) {
+        for (final forum in section.forums) {
+          final tileGuide = hasExpandedForum && !assignedGuide;
+          if (tileGuide) {
+            assignedGuide = true;
+          }
+          items.add(ForumSidebarForumTile(
+            forum: forum,
+            isGuideTarget: tileGuide,
+          ));
+        }
+      }
+    }
+
+    return items;
+  }
 
   void _updateDisplayedForumIndexNotifier() {
     _displayedForumIndexMap.clear();
@@ -104,6 +311,16 @@ class ForumListService extends GetxService {
             .keys
             .toList()
             .asMap());
+
+    _displayedGroupSections
+      ..clear()
+      ..addAll(buildGroupSections(
+        persistedGroups: _forumGroupBox.values,
+        forums: displayedForums,
+      ));
+    _sidebarItems
+      ..clear()
+      ..addAll(buildSidebarItems(_displayedGroupSections));
 
     displayedForumIndexNotifier.notify();
   }
@@ -145,8 +362,120 @@ class ForumListService extends GetxService {
     }
   }
 
+  Future<void> _syncForumGroups(List<ForumGroup> apiGroups) async {
+    final indexed = apiGroups.indexed.toList()
+      ..sort((a, b) {
+        final cmp = a.$2.sort.compareTo(b.$2.sort);
+        return cmp != 0 ? cmp : a.$1.compareTo(b.$1);
+      });
+    final sortedApiGroups = [for (final entry in indexed) entry.$2];
+
+    if (_forumGroupBox.isEmpty) {
+      await _forumGroupBox.addAll([
+        ForumGroupData.timeline(),
+        for (final g in sortedApiGroups) ForumGroupData.fromForumGroup(g),
+      ]);
+      return;
+    }
+
+    final apiById = {for (final g in sortedApiGroups) g.id: g};
+    final updated = <ForumGroupData>[];
+    final seenIds = <int>{};
+    ForumGroupData? existingOther;
+
+    for (final existing in _forumGroupBox.values) {
+      if (existing.isTimelineGroup) {
+        updated.add(ForumGroupData.timeline(isExpanded: existing.isExpanded));
+        seenIds.add(existing.id);
+      } else if (existing.isOtherGroup) {
+        existingOther = ForumGroupData.other(isExpanded: existing.isExpanded);
+        seenIds.add(existing.id);
+      } else {
+        final apiGroup = apiById[existing.id];
+        if (apiGroup != null) {
+          updated.add(ForumGroupData.fromForumGroup(
+            apiGroup,
+            isExpanded: existing.isExpanded,
+          ));
+          seenIds.add(existing.id);
+        }
+      }
+    }
+
+    if (!seenIds.contains(ForumGroupData.timelineGroupId)) {
+      updated.insert(0, ForumGroupData.timeline());
+    }
+    for (final apiGroup in sortedApiGroups) {
+      if (!seenIds.contains(apiGroup.id)) {
+        updated.add(ForumGroupData.fromForumGroup(apiGroup));
+      }
+    }
+    if (existingOther != null) {
+      updated.add(existingOther);
+    }
+
+    await _forumGroupBox.clear();
+    await _forumGroupBox.addAll(updated);
+  }
+
+  Future<void> _ensurePersistedGroupsMaterialized() async {
+    if (_forumGroupBox.isNotEmpty) return;
+    final sections = buildGroupSections(
+      persistedGroups: const <ForumGroupData>[],
+      forums: forums,
+      includeEmptyGroups: true,
+    );
+    if (sections.isNotEmpty) {
+      await _forumGroupBox.addAll([for (final s in sections) s.group.copy()]);
+    }
+  }
+
+  Future<void> toggleGroupExpanded(int groupId) async {
+    await _ensurePersistedGroupsMaterialized();
+    ForumGroupData? target;
+    for (final g in _forumGroupBox.values) {
+      if (g.id == groupId) {
+        target = g;
+        break;
+      }
+    }
+    if (target != null) {
+      await target.setIsExpanded(!target.isExpanded);
+    } else if (groupId == ForumGroupData.otherGroupId) {
+      await _forumGroupBox.add(ForumGroupData.other(isExpanded: false));
+    } else if (groupId == ForumGroupData.timelineGroupId) {
+      await _forumGroupBox.add(ForumGroupData.timeline(isExpanded: false));
+    } else {
+      await _forumGroupBox
+          .add(ForumGroupData.fallback(groupId, isExpanded: false));
+    }
+
+    _updateDisplayedForumIndexNotifier();
+  }
+
+  Future<void> setAllGroupsExpanded(bool expanded) async {
+    await _ensurePersistedGroupsMaterialized();
+    for (final g in _forumGroupBox.values) {
+      if (g.isExpanded != expanded) {
+        await g.setIsExpanded(expanded);
+      }
+    }
+    if (_displayedGroupSections.any((s) => s.group.isOtherGroup) &&
+        !_forumGroupBox.values.any((g) => g.isOtherGroup)) {
+      await _forumGroupBox.add(ForumGroupData.other(isExpanded: expanded));
+    }
+
+    _updateDisplayedForumIndexNotifier();
+  }
+
   Future<void> updateForums(
-      Map<int, Timeline> timelineMap, Map<int, Forum> forumMap) async {
+    Map<int, Timeline> timelineMap,
+    Map<int, Forum> forumMap, [
+    List<ForumGroup>? forumGroupList,
+  ]) async {
+    if (forumGroupList != null && forumGroupList.isNotEmpty) {
+      await _syncForumGroups(forumGroupList);
+    }
     if (_forumBox.isEmpty) {
       await _forumBox.addAll(timelineMap.values
           .map((timeline) => ForumData.fromTimeline(timeline))
@@ -210,9 +539,14 @@ class ForumListService extends GetxService {
 
   Future<void> saveForums(
       {required List<ForumData> displayedForums,
-      required List<ForumData> hiddenForums}) async {
+      required List<ForumData> hiddenForums,
+      List<ForumGroupData>? orderedGroups}) async {
+    if (orderedGroups != null) {
+      await _forumGroupBox.clear();
+      await _forumGroupBox.addAll(orderedGroups.map((g) => g.copy()));
+    }
     await _forumBox.clear();
-    _forumBox.addAll(displayedForums.followedBy(hiddenForums));
+    await _forumBox.addAll(displayedForums.followedBy(hiddenForums));
 
     _updateDisplayedForumIndexNotifier();
   }
@@ -282,6 +616,8 @@ class ForumListService extends GetxService {
     super.onInit();
 
     _forumBox = await Hive.openBox<ForumData>(HiveBoxName.forums);
+    _forumGroupBox =
+        await Hive.openBox<ForumGroupData>(HiveBoxName.forumGroups);
 
     forumsListenable = _forumBox.listenable();
 
@@ -296,6 +632,7 @@ class ForumListService extends GetxService {
   void onClose() async {
     updateForumNameNotifier.dispose();
     await _forumBox.close();
+    await _forumGroupBox.close();
     isReady.value = false;
 
     super.onClose();
@@ -311,8 +648,12 @@ class ForumListBackupData extends BackupData {
   @override
   Future<void> backup(String dir) async {
     await ForumListService.to._forumBox.close();
+    await ForumListService.to._forumGroupBox.close();
 
     await copyHiveFileToBackupDir(dir, HiveBoxName.forums);
+    if (await hiveFile(HiveBoxName.forumGroups).exists()) {
+      await copyHiveFileToBackupDir(dir, HiveBoxName.forumGroups);
+    }
     progress = 1.0;
   }
 }
@@ -381,6 +722,21 @@ class ForumListRestoreData extends RestoreData {
     await box.close();
     await file.delete();
     await deleteHiveBackupLockFile(HiveBoxName.forums);
+
+    if (await hiveBackupFileInDir(dir, HiveBoxName.forumGroups).exists()) {
+      final groupFile =
+          await copyHiveBackupFile(dir, HiveBoxName.forumGroups);
+      final groupBox = await Hive.openBox<ForumGroupData>(
+          hiveBackupName(HiveBoxName.forumGroups));
+      if (groupBox.isNotEmpty) {
+        await forumService._forumGroupBox.clear();
+        await forumService._forumGroupBox
+            .addAll(groupBox.values.map((g) => g.copy()));
+      }
+      await groupBox.close();
+      await groupFile.delete();
+      await deleteHiveBackupLockFile(HiveBoxName.forumGroups);
+    }
 
     progress = 1.0;
   }

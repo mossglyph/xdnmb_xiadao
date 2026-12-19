@@ -141,20 +141,22 @@ class _EndDrawerHeader extends StatelessWidget {
         child: Obx(
           () => settings.endDrawerSettingRx == 1
               ? Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text('版块', style: textStyle),
-                    client.isReady.value
-                        ? ReorderForumsGuide(
-                            IconButton(
-                              onPressed: AppRoutes.toReorderForums,
-                              icon: Icon(
-                                Icons.swap_vert,
-                                color: theme.colorScheme.onPrimary,
-                              ),
-                            ),
-                          )
-                        : const SizedBox.shrink(),
+                    const Spacer(),
+                    ForumGroupToggleAllButton(
+                      iconColor: theme.colorScheme.onPrimary,
+                    ),
+                    if (client.isReady.value)
+                      ReorderForumsGuide(
+                        IconButton(
+                          onPressed: AppRoutes.toReorderForums,
+                          icon: Icon(
+                            Icons.swap_vert,
+                            color: theme.colorScheme.onPrimary,
+                          ),
+                        ),
+                      ),
                   ],
                 )
               : Align(

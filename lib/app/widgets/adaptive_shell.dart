@@ -194,14 +194,18 @@ class _WideSidebarState extends State<WideSidebar> {
                       ),
                     ),
                     const SizedBox(width: 4.0),
-                    if (_sectionIndex == 0 && client.isReady.value)
-                      const IconButton(
+                    if (_sectionIndex == 0) ...[
+                      const ForumGroupToggleAllButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: '版块排序与显隐管理',
-                        icon: Icon(Icons.swap_vert, size: 20.0),
-                        onPressed: AppRoutes.toReorderForums,
-                      )
-                    else if (_sectionIndex == 1)
+                      ),
+                      if (client.isReady.value)
+                        const IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: '版块排序与显隐管理',
+                          icon: Icon(Icons.swap_vert, size: 20.0),
+                          onPressed: AppRoutes.toReorderForums,
+                        ),
+                    ] else if (_sectionIndex == 1)
                       IconButton(
                         visualDensity: VisualDensity.compact,
                         tooltip: '新建标签页',

@@ -103,3 +103,49 @@ class BlockForumDataAdapter extends TypeAdapter<BlockForumData> {
           runtimeType == other.runtimeType &&
           typeId == other.typeId;
 }
+
+class ForumGroupDataAdapter extends TypeAdapter<ForumGroupData> {
+  @override
+  final int typeId = 12;
+
+  @override
+  ForumGroupData read(BinaryReader reader) {
+    final numOfFields = reader.readByte();
+    final fields = <int, dynamic>{
+      for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
+    };
+    return ForumGroupData(
+      id: fields[0] as int,
+      sort: fields[1] == null ? 1 : fields[1] as int,
+      name: fields[2] as String,
+      status: fields[3] == null ? 'n' : fields[3] as String,
+      isExpanded: fields[4] == null ? true : fields[4] as bool,
+    );
+  }
+
+  @override
+  void write(BinaryWriter writer, ForumGroupData obj) {
+    writer
+      ..writeByte(5)
+      ..writeByte(0)
+      ..write(obj.id)
+      ..writeByte(1)
+      ..write(obj.sort)
+      ..writeByte(2)
+      ..write(obj.name)
+      ..writeByte(3)
+      ..write(obj.status)
+      ..writeByte(4)
+      ..write(obj.isExpanded);
+  }
+
+  @override
+  int get hashCode => typeId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ForumGroupDataAdapter &&
+          runtimeType == other.runtimeType &&
+          typeId == other.typeId;
+}

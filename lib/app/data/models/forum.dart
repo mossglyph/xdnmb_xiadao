@@ -47,6 +47,10 @@ class ForumData extends HiveObject implements ForumBase {
 
   bool get isNonDeprecated => !isDeprecated;
 
+  int get effectiveGroupId => isTimeline
+      ? ForumGroupData.timelineGroupId
+      : (forumGroupId ?? ForumGroupData.otherGroupId);
+
   String get forumName =>
       (userDefinedName?.isNotEmpty ?? false) ? userDefinedName! : name;
 
@@ -181,4 +185,109 @@ class BlockForumData extends HiveObject {
 
   @override
   int get hashCode => Object.hash(forumId, timelineId);
+}
+
+/// 版块分组数据（对应网页版左侧折叠导航与 `Api/getForumList` 分组）
+@HiveType(typeId: 12)
+class ForumGroupData extends HiveObject {
+  /// 时间线虚拟分组 ID（对应网页版顶部「时间线」分组）
+  static const int timelineGroupId = -1;
+
+  /// 未归类 / 废弃手动添加版块兜底分组 ID
+  static const int otherGroupId = -2;
+
+  /// 内置分组元数据兜底（用于旧版本升级首帧或离线尚未同步分组列表时）
+  static const Map<int, (String name, int sort)> builtinGroupMeta = {
+    timelineGroupId: ('时间线', -1),
+    4: ('综合', 1),
+    1: ('亚文化', 2),
+    5: ('创作', 3),
+    3: ('游戏', 4),
+    8: ('生活', 5),
+    6: ('管理', 6),
+    otherGroupId: ('其他', 999999),
+  };
+
+  @HiveField(0)
+  final int id;
+
+  @HiveField(1, defaultValue: 1)
+  final int sort;
+
+  @HiveField(2)
+  final String name;
+
+  @HiveField(3, defaultValue: 'n')
+  final String status;
+
+  @HiveField(4, defaultValue: true)
+  bool isExpanded;
+
+  bool get isTimelineGroup => id == timelineGroupId;
+
+  bool get isOtherGroup => id == otherGroupId;
+
+  ForumGroupData({
+    required this.id,
+    this.sort = 1,
+    required this.name,
+    this.status = 'n',
+    this.isExpanded = true,
+  });
+
+  ForumGroupData.timeline({this.isExpanded = true})
+      : id = timelineGroupId,
+        sort = -1,
+        name = '时间线',
+        status = 'n';
+
+  ForumGroupData.other({this.isExpanded = true})
+      : id = otherGroupId,
+        sort = 999999,
+        name = '其他',
+        status = 'n';
+
+  ForumGroupData.fromForumGroup(ForumGroup group, {this.isExpanded = true})
+      : id = group.id,
+        sort = group.sort,
+        name = group.name,
+        status = group.status;
+
+  factory ForumGroupData.fallback(int groupId, {bool isExpanded = true}) {
+    final meta = builtinGroupMeta[groupId];
+    return ForumGroupData(
+      id: groupId,
+      sort: meta?.$2 ?? (1000 + groupId),
+      name: meta?.$1 ?? '分组 $groupId',
+      isExpanded: isExpanded,
+    );
+  }
+
+  Future<void> setIsExpanded(bool expanded) async {
+    isExpanded = expanded;
+    if (isInBox) {
+      await save();
+    }
+  }
+
+  ForumGroupData copy({bool? isExpanded, int? sort}) => ForumGroupData(
+        id: id,
+        sort: sort ?? this.sort,
+        name: name,
+        status: status,
+        isExpanded: isExpanded ?? this.isExpanded,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ForumGroupData &&
+          id == other.id &&
+          sort == other.sort &&
+          name == other.name &&
+          status == other.status &&
+          isExpanded == other.isExpanded);
+
+  @override
+  int get hashCode => Object.hash(id, sort, name, status, isExpanded);
 }

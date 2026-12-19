@@ -181,7 +181,8 @@ class XdnmbClientService extends GetxService {
       await Future.delayed(const Duration(milliseconds: 100));
     }
 
-    await forums.updateForums(timelineMap, forumMap);
+    await forums.updateForums(
+        timelineMap, forumMap, forumList.forumGroupList);
 
     PersistentDataService.to.updateForumListTime = DateTime.now();
   }
@@ -262,7 +263,7 @@ class XdnmbClientService extends GetxService {
       finishGettingNotice = true;
     }
 
-    while (!data.isReady.value) {
+    while (!data.isReady.value || !ForumListService.to.isReady.value) {
       debugPrint('正在等待读取数据');
       await Future.delayed(const Duration(milliseconds: 100));
     }
@@ -287,9 +288,10 @@ class XdnmbClientService extends GetxService {
           }
         }
       } else if (data.updateForumListTime != null) {
-        if (DateTime.now().difference(data.updateForumListTime!) >=
-            PersistentDataService.updateForumListInterval) {
-          debugPrint('版块列表过期，更新 X 岛版块列表');
+        if (!ForumListService.to.hasPersistedForumGroups ||
+            DateTime.now().difference(data.updateForumListTime!) >=
+                PersistentDataService.updateForumListInterval) {
+          debugPrint('版块列表过期或缺少版块分组数据，更新 X 岛版块列表');
           await _updateForumList();
         } else {
           debugPrint('版块列表未过期，取消更新');

@@ -19,6 +19,7 @@ Future<void> initHive() async {
   }
 
   Hive.registerAdapter<ForumData>(ForumDataAdapter());
+  Hive.registerAdapter<ForumGroupData>(ForumGroupDataAdapter());
   Hive.registerAdapter<CookieData>(CookieDataAdapter());
   Hive.registerAdapter<PostDraftData>(PostDraftDataAdapter());
   Hive.registerAdapter<EmoticonData>(EmoticonDataAdapter());
