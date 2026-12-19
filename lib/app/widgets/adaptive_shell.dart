@@ -127,7 +127,7 @@ class _WideSidebarState extends State<WideSidebar> {
       return Material(
         color: theme.cardColor,
         child: Container(
-          width: 248.0,
+          width: 260.0,
           decoration: BoxDecoration(
             border: Border(
               right: BorderSide(
@@ -267,11 +267,11 @@ class _CompactTabLabel extends StatelessWidget {
             children: [
               if (forumId != null) ...[
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 72.0),
+                  constraints: const BoxConstraints(maxWidth: 80.0),
                   child: ForumName(
                     forumId: forumId,
                     maxLines: 1,
-                    textStyle: style.copyWith(fontSize: 12.0),
+                    textStyle: style.copyWith(fontSize: 13.0),
                   ),
                 ),
                 const SizedBox(width: 4.0),
@@ -323,7 +323,7 @@ class _CompactTabLabel extends StatelessWidget {
 
 /// 宽屏顶部多标签栏 + 一键切换「主从分栏 / 多列瀑布流」按钮
 class WideTabBar extends StatelessWidget {
-  static const double height = 38.0;
+  static const double height = 42.0;
 
   const WideTabBar({super.key});
 

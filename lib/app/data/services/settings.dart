@@ -13,6 +13,7 @@ import 'package:xdnmb_api/xdnmb_api.dart';
 import '../../utils/backup.dart';
 import '../../utils/extensions.dart';
 import '../../utils/responsive.dart';
+import '../../utils/theme.dart';
 import '../../widgets/post_list_scope.dart';
 import '../models/forum.dart';
 import '../models/hive.dart';
@@ -41,9 +42,21 @@ class SettingsService extends GetxService {
 
   static const double maxPostFontSize = 30.0;
 
-  static const double defaultPostHeaderFontSize = 12.0;
+  static const double compactPostHeaderFontSize = 12.0;
 
-  static const double defaultPostContentFontSize = 14.0;
+  static const double largeScreenPostHeaderFontSize = 14.0;
+
+  static const double compactPostContentFontSize = 14.0;
+
+  static const double largeScreenPostContentFontSize = 16.0;
+
+  static double get defaultPostHeaderFontSize => isLargeScreenDevice
+      ? largeScreenPostHeaderFontSize
+      : compactPostHeaderFontSize;
+
+  static double get defaultPostContentFontSize => isLargeScreenDevice
+      ? largeScreenPostContentFontSize
+      : compactPostContentFontSize;
 
   static final int minFontWeight = FontWeight.values.first.toInt();
 
@@ -56,6 +69,11 @@ class SettingsService extends GetxService {
   static const double maxLineHeight = 3.0;
 
   static const double defaultLineHeight = 1.2;
+
+  static const double largeScreenContentLineHeight = 1.4;
+
+  static double get defaultPostContentLineHeight =>
+      isLargeScreenDevice ? largeScreenContentLineHeight : defaultLineHeight;
 
   static const double minLetterSpacing = -3.0;
 
@@ -72,6 +90,9 @@ class SettingsService extends GetxService {
   static late final bool isRestoreForumPage;
 
   static late final bool isFixMissingFont;
+
+  /// 当前设备是否为大屏设备（安卓/iOS 平板、折叠屏展开态、桌面端、宽屏 H5）
+  static bool isLargeScreenDevice = false;
 
   static bool shouldShowGuide = false;
 
@@ -473,8 +494,9 @@ class SettingsService extends GetxService {
   int get showLatestPostTimeInFeedRx => _showLatestPostTimeInFeed.value;
 
   double get postHeaderFontSize =>
-      (_settingsBox.get(Settings.postHeaderFontSize,
-              defaultValue: defaultPostHeaderFontSize) as double)
+      ((_settingsBox.get(Settings.postHeaderFontSize,
+                  defaultValue: defaultPostHeaderFontSize) as num)
+              .toDouble())
           .roundToDouble()
           .clamp(minPostFontSize, maxPostFontSize);
 
@@ -492,8 +514,9 @@ class SettingsService extends GetxService {
       fontWeight.clamp(minFontWeight, maxFontWeight));
 
   double get postHeaderLineHeight =>
-      (_settingsBox.get(Settings.postHeaderLineHeight,
-              defaultValue: defaultLineHeight) as double)
+      ((_settingsBox.get(Settings.postHeaderLineHeight,
+                  defaultValue: defaultLineHeight) as num)
+              .toDouble())
           .clamp(minLineHeight, maxLineHeight);
 
   set postHeaderLineHeight(double height) => _settingsBox.put(
@@ -506,8 +529,9 @@ class SettingsService extends GetxService {
           : defaultLineHeight;
 
   double get postHeaderLetterSpacing =>
-      (_settingsBox.get(Settings.postHeaderLetterSpacing,
-              defaultValue: defaultLetterSpacing) as double)
+      ((_settingsBox.get(Settings.postHeaderLetterSpacing,
+                  defaultValue: defaultLetterSpacing) as num)
+              .toDouble())
           .clamp(minLetterSpacing, maxLetterSpacing);
 
   set postHeaderLetterSpacing(double letterSpacing) => _settingsBox.put(
@@ -515,8 +539,9 @@ class SettingsService extends GetxService {
       letterSpacing.clamp(minLetterSpacing, maxLetterSpacing));
 
   double get postContentFontSize =>
-      (_settingsBox.get(Settings.postContentFontSize,
-              defaultValue: defaultPostContentFontSize) as double)
+      ((_settingsBox.get(Settings.postContentFontSize,
+                  defaultValue: defaultPostContentFontSize) as num)
+              .toDouble())
           .roundToDouble()
           .clamp(minPostFontSize, maxPostFontSize);
 
@@ -534,8 +559,9 @@ class SettingsService extends GetxService {
       fontWeight.clamp(minFontWeight, maxFontWeight));
 
   double get postContentLineHeight =>
-      (_settingsBox.get(Settings.postContentLineHeight,
-              defaultValue: defaultLineHeight) as double)
+      ((_settingsBox.get(Settings.postContentLineHeight,
+                  defaultValue: defaultPostContentLineHeight) as num)
+              .toDouble())
           .clamp(minLineHeight, maxLineHeight);
 
   set postContentLineHeight(double height) => _settingsBox.put(
@@ -543,8 +569,9 @@ class SettingsService extends GetxService {
       height.clamp(minLineHeight, maxLineHeight));
 
   double get postContentLetterSpacing =>
-      (_settingsBox.get(Settings.postContentLetterSpacing,
-              defaultValue: defaultLetterSpacing) as double)
+      ((_settingsBox.get(Settings.postContentLetterSpacing,
+                  defaultValue: defaultLetterSpacing) as num)
+              .toDouble())
           .clamp(minLetterSpacing, maxLetterSpacing);
 
   set postContentLetterSpacing(double letterSpacing) => _settingsBox.put(
@@ -761,7 +788,52 @@ class SettingsService extends GetxService {
   late final StreamSubscription<BoxEvent>
       _transparentSystemNavigationBarSubscription;
 
+  /// 根据运行平台与物理视口逻辑尺寸判定是否为大屏设备（用于初始化字体与全局排版比例）
+  @visibleForTesting
+  static bool resolveIsLargeScreen({
+    required bool isWeb,
+    required bool isDesktopPlatform,
+    required TargetPlatform targetPlatform,
+    Size? logicalViewSize,
+  }) {
+    if (!isWeb && isDesktopPlatform) {
+      return true;
+    }
+    if (logicalViewSize != null && !logicalViewSize.isEmpty) {
+      if (logicalViewSize.shortestSide >= AppResponsive.compactMaxWidth ||
+          (isWeb && logicalViewSize.width >= AppResponsive.splitViewMinWidth)) {
+        return true;
+      }
+      return false;
+    }
+    if (isWeb &&
+        targetPlatform != TargetPlatform.android &&
+        targetPlatform != TargetPlatform.iOS) {
+      return true;
+    }
+    return false;
+  }
+
+  static bool detectLargeScreenDevice() {
+    Size? logicalSize;
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isNotEmpty) {
+      final view = views.first;
+      final dpr = view.devicePixelRatio;
+      if (dpr > 0 && !view.physicalSize.isEmpty) {
+        logicalSize = view.physicalSize / dpr;
+      }
+    }
+    return resolveIsLargeScreen(
+      isWeb: kIsWeb,
+      isDesktopPlatform: GetPlatform.isDesktop,
+      targetPlatform: defaultTargetPlatform,
+      logicalViewSize: logicalSize,
+    );
+  }
+
   static Future<void> getSettings() async {
+    isLargeScreenDevice = detectLargeScreenDevice();
     final box = await Hive.openBox(HiveBoxName.settings);
 
     ImageService.savePath =
@@ -988,6 +1060,8 @@ class SettingsService extends GetxService {
     _transparentSystemNavigationBarSubscription = _settingsBox
         .watch(key: Settings.transparentSystemNavigationBar)
         .listen((event) => _setSystemUIOverlayStyle());
+
+    AppTheme.updatePostTextStyles();
 
     isReady.value = true;
     await checkDarkMode();
