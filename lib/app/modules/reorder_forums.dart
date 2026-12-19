@@ -20,7 +20,7 @@ class _AddForum extends StatelessWidget {
       GlobalKey<FormFieldState<String>>();
 
   // ignore: unused_element
-  _AddForum({super.key, required this.forumListKey});
+  _AddForum({required this.forumListKey});
 
   @override
   Widget build(BuildContext context) {

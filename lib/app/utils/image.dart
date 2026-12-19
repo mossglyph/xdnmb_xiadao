@@ -29,7 +29,6 @@ import 'toast.dart';
 // ignore: implementation_imports
 import 'package:flutter_cache_manager/src/cache_store.dart';
 // ignore: implementation_imports
-import 'package:flutter_cache_manager/src/storage/cache_object.dart';
 
 final HashMap<String, String> _imageHashMap = HashMap();
 

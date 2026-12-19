@@ -54,7 +54,6 @@ class _AutocompleteOptions extends StatelessWidget {
 
   const _AutocompleteOptions({
     // ignore: unused_element
-    super.key,
     required this.maxWidth,
     required this.options,
     required this.onSelected,
@@ -130,7 +129,7 @@ class _SearchDialog extends StatelessWidget {
       TagService.to.allTagsData.map((tag) => tag.name.toLowerCase());
 
   // ignore: unused_element
-  _SearchDialog({super.key});
+  _SearchDialog();
 
   @override
   Widget build(BuildContext context) {
@@ -453,7 +452,7 @@ class FeedButton extends StatelessWidget {
 
 class _SponsorDialog extends StatelessWidget {
   // ignore: unused_element
-  const _SponsorDialog({super.key});
+  const _SponsorDialog();
 
   @override
   Widget build(BuildContext context) {

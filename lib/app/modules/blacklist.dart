@@ -17,7 +17,7 @@ class _AppBarTitle extends StatelessWidget {
   final int index;
 
   // ignore: unused_element
-  const _AppBarTitle({super.key, required this.index});
+  const _AppBarTitle({required this.index});
 
   @override
   Widget build(BuildContext context) {
@@ -47,8 +47,7 @@ class _AppBarPopupMenuButton extends StatelessWidget {
 
   const _AppBarPopupMenuButton(
       // ignore: unused_element
-      {super.key,
-      required this.index,
+      {required this.index,
       required this.refresh});
 
   @override
@@ -191,7 +190,7 @@ class _Body extends StatelessWidget {
   final VoidCallback refresh;
 
   // ignore: unused_element
-  const _Body({super.key, required this.index, required this.refresh});
+  const _Body({required this.index, required this.refresh});
 
   @override
   Widget build(BuildContext context) {

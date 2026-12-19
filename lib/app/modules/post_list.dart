@@ -416,8 +416,7 @@ class _AnimatedAppBar extends StatefulWidget {
 
   const _AnimatedAppBar(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.child});
 
   @override
@@ -796,8 +795,7 @@ class _SaveDraftDialog extends StatelessWidget {
 
   const _SaveDraftDialog(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.canPost});
 
   @override
@@ -853,8 +851,7 @@ class _EditPostBottomSheet extends StatelessWidget {
 
   const _EditPostBottomSheet(
       // ignore: unused_element
-      {super.key,
-      this.controller,
+      {this.controller,
       required this.height});
 
   @override
@@ -941,7 +938,7 @@ class _PostListFloatingButton extends StatefulWidget {
   final double bottomSheetHeight;
 
   // ignore: unused_element
-  const _PostListFloatingButton({super.key, required this.bottomSheetHeight});
+  const _PostListFloatingButton({required this.bottomSheetHeight});
 
   @override
   State<_PostListFloatingButton> createState() =>
@@ -1108,7 +1105,7 @@ class _ListInBottomSheet extends StatelessWidget {
   final List<Widget> children;
 
   // ignore: unused_element
-  const _ListInBottomSheet({super.key, required this.children});
+  const _ListInBottomSheet({required this.children});
 
   @override
   Widget build(BuildContext context) {
@@ -1145,7 +1142,7 @@ const double _tabBarDefaultHeight = 46.0;
 
 class _CompactTabAndForumListTabBar extends StatelessWidget {
   // ignore: unused_element
-  const _CompactTabAndForumListTabBar({super.key});
+  const _CompactTabAndForumListTabBar();
 
   @override
   Widget build(BuildContext context) {
@@ -1169,7 +1166,7 @@ class _CompactTabAndForumListTabBar extends StatelessWidget {
 
 class _CompactTabAndForumList extends StatelessWidget {
   // ignore: unused_element
-  const _CompactTabAndForumList({super.key});
+  const _CompactTabAndForumList();
 
   @override
   Widget build(BuildContext context) => const _ListInBottomSheet(children: [
@@ -1220,7 +1217,7 @@ class _TabAndForumList extends StatefulWidget {
   final int initialIndex;
 
   // ignore: unused_element
-  const _TabAndForumList({super.key, this.initialIndex = 0});
+  const _TabAndForumList({this.initialIndex = 0});
 
   @override
   State<_TabAndForumList> createState() => _TabAndForumListState();
@@ -1288,7 +1285,7 @@ class _TabAndForumListState extends State<_TabAndForumList>
 
 class _TabOrForumList extends StatelessWidget {
   // ignore: unused_element
-  const _TabOrForumList({super.key});
+  const _TabOrForumList();
 
   @override
   Widget build(BuildContext context) {

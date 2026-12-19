@@ -179,7 +179,7 @@ class _TaggedPostListHeader extends StatelessWidget {
   final TaggedPostListController controller;
 
   // ignore: unused_element
-  const _TaggedPostListHeader(this.controller, {super.key});
+  const _TaggedPostListHeader(this.controller);
 
   @override
   Widget build(BuildContext context) => Obx(() {
@@ -204,8 +204,7 @@ class _TaggedPostListItem extends StatefulWidget {
 
   const _TaggedPostListItem(
       // ignore: unused_element
-      {super.key,
-      required this.controller,
+      {required this.controller,
       required this.post,
       this.isPinned = false});
 

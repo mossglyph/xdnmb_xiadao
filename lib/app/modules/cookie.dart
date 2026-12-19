@@ -22,7 +22,7 @@ class _VerifyImage extends StatefulWidget {
   final VoidCallback onRefresh;
 
   // ignore: unused_element
-  const _VerifyImage({super.key, required this.onRefresh});
+  const _VerifyImage({required this.onRefresh});
 
   @override
   State<_VerifyImage> createState() => _VerifyImageState();
@@ -74,7 +74,7 @@ class _VerifyImageState extends State<_VerifyImage> {
 
 class _LoginForm extends StatefulWidget {
   // ignore: unused_element
-  const _LoginForm({super.key});
+  const _LoginForm();
 
   @override
   State<_LoginForm> createState() => _LoginFormState();
@@ -245,7 +245,7 @@ class _AddCookieForm extends StatelessWidget {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   // ignore: unused_element
-  _AddCookieForm({super.key});
+  _AddCookieForm();
 
   @override
   Widget build(BuildContext context) {

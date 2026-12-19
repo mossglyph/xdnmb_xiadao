@@ -21,7 +21,7 @@ class _MinHeightIndicator extends StatelessWidget {
   final Widget? child;
 
   // ignore: unused_element
-  const _MinHeightIndicator({super.key, this.child});
+  const _MinHeightIndicator({this.child});
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -52,7 +52,7 @@ class _BiListViewRefreshHeader extends MaterialHeader {
 
 class _BiListViewHeader extends StatelessWidget {
   // ignore: unused_element
-  const _BiListViewHeader({super.key});
+  const _BiListViewHeader();
 
   @override
   Widget build(BuildContext context) {

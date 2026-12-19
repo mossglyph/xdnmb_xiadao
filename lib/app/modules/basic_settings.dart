@@ -11,7 +11,7 @@ import '../widgets/listenable.dart';
 
 class _RestoreTabs extends StatelessWidget {
   // ignore: unused_element
-  const _RestoreTabs({super.key});
+  const _RestoreTabs();
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +30,7 @@ class _RestoreTabs extends StatelessWidget {
 
 class _InitialForum extends StatelessWidget {
   // ignore: unused_element
-  const _InitialForum({super.key});
+  const _InitialForum();
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +77,7 @@ class _InitialForum extends StatelessWidget {
 
 class _ShowImage extends StatelessWidget {
   // ignore: unused_element
-  const _ShowImage({super.key});
+  const _ShowImage();
 
   @override
   Widget build(BuildContext context) {
@@ -96,7 +96,7 @@ class _ShowImage extends StatelessWidget {
 
 class _ShowLargeImageInPost extends StatelessWidget {
   // ignore: unused_element
-  const _ShowLargeImageInPost({super.key});
+  const _ShowLargeImageInPost();
 
   @override
   Widget build(BuildContext context) {
@@ -114,7 +114,7 @@ class _ShowLargeImageInPost extends StatelessWidget {
 
 class _Watermark extends StatelessWidget {
   // ignore: unused_element
-  const _Watermark({super.key});
+  const _Watermark();
 
   @override
   Widget build(BuildContext context) {
@@ -133,7 +133,7 @@ class _Watermark extends StatelessWidget {
 
 class _AutoJump extends StatelessWidget {
   // ignore: unused_element
-  const _AutoJump({super.key});
+  const _AutoJump();
 
   @override
   Widget build(BuildContext context) {
@@ -180,7 +180,7 @@ class _AutoJump extends StatelessWidget {
 
 class _AfterPostRefresh extends StatelessWidget {
   // ignore: unused_element
-  const _AfterPostRefresh({super.key});
+  const _AfterPostRefresh();
 
   @override
   Widget build(BuildContext context) {
@@ -199,7 +199,7 @@ class _AfterPostRefresh extends StatelessWidget {
 
 class _DismissibleTab extends StatelessWidget {
   // ignore: unused_element
-  const _DismissibleTab({super.key});
+  const _DismissibleTab();
 
   @override
   Widget build(BuildContext context) {
@@ -218,7 +218,7 @@ class _DismissibleTab extends StatelessWidget {
 
 class _SelectCookieBeforePost extends StatelessWidget {
   // ignore: unused_element
-  const _SelectCookieBeforePost({super.key});
+  const _SelectCookieBeforePost();
 
   @override
   Widget build(BuildContext context) {
@@ -237,7 +237,7 @@ class _SelectCookieBeforePost extends StatelessWidget {
 
 class _ForbidDuplicatedPosts extends StatelessWidget {
   // ignore: unused_element
-  const _ForbidDuplicatedPosts({super.key});
+  const _ForbidDuplicatedPosts();
 
   @override
   Widget build(BuildContext context) {
@@ -258,7 +258,7 @@ class _EditFeedId extends StatelessWidget {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
   // ignore: unused_element
-  _EditFeedId({super.key});
+  _EditFeedId();
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +305,7 @@ class _EditFeedId extends StatelessWidget {
 
 class _FeedId extends StatelessWidget {
   // ignore: unused_element
-  const _FeedId({super.key});
+  const _FeedId();
 
   @override
   Widget build(BuildContext context) {
@@ -332,7 +332,7 @@ class _FeedId extends StatelessWidget {
 
 class _UseHtmlFeed extends StatelessWidget {
   // ignore: unused_element
-  const _UseHtmlFeed({super.key});
+  const _UseHtmlFeed();
 
   @override
   Widget build(BuildContext context) {

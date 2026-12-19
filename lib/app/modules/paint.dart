@@ -65,7 +65,7 @@ class _SaveImage extends StatelessWidget {
   final VoidCallback saveImage;
 
   // ignore: unused_element
-  const _SaveImage({super.key, required this.saveImage});
+  const _SaveImage({required this.saveImage});
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -79,7 +79,7 @@ class _Confirm extends StatelessWidget {
   final AsyncValueGetter<Uint8List?> exportImage;
 
   // ignore: unused_element
-  const _Confirm({super.key, required this.exportImage});
+  const _Confirm({required this.exportImage});
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -103,7 +103,7 @@ class _Canvas extends StatefulWidget {
   final _BuildPainter painter;
 
   // ignore: unused_element
-  const _Canvas({super.key, required this.constraints, required this.painter});
+  const _Canvas({required this.constraints, required this.painter});
 
   @override
   State<_Canvas> createState() => _CanvasState();

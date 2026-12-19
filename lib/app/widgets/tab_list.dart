@@ -21,7 +21,7 @@ class _TabTitle extends StatelessWidget {
   final PostListController controller;
 
   // ignore: unused_element
-  const _TabTitle(this.controller, {super.key});
+  const _TabTitle(this.controller);
 
   @override
   Widget build(BuildContext context) {

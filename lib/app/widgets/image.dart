@@ -42,7 +42,7 @@ class _ThumbImageLayout extends StatelessWidget {
   final Widget child;
 
   // ignore: unused_element
-  const _ThumbImageLayout({super.key, required this.child});
+  const _ThumbImageLayout({required this.child});
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -70,8 +70,7 @@ class _RawThumbImage extends StatelessWidget {
 
   const _RawThumbImage(
       // ignore: unused_element
-      {super.key,
-      required this.imageUrl,
+      {required this.imageUrl,
       required this.cacheKey,
       this.progressIndicatorBuilder,
       this.errorWidget});
@@ -105,8 +104,7 @@ class _LargeImageDialog extends StatelessWidget {
 
   const _LargeImageDialog(
       // ignore: unused_element
-      {super.key,
-      required this.post,
+      {required this.post,
       this.onPaintImage,
       this.canReturnImageData = false,
       required this.toImage,

@@ -16,7 +16,7 @@ class _ScanImage extends StatelessWidget {
   final ValueSetter<String> onPickImage;
 
   // ignore: unused_element
-  const _ScanImage({super.key, required this.onPickImage});
+  const _ScanImage({required this.onPickImage});
 
   @override
   Widget build(BuildContext context) => IconButton(

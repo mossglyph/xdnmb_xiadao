@@ -30,7 +30,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "org.xnonymous.nmbxd"
+    namespace = "dev.mossglyph.nmbxd"
     compileSdk = 34
     //ndkVersion = flutter.ndkVersion
 
@@ -44,8 +44,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.xnonymous.nmbxd"
-        minSdk = 21
+        applicationId = "dev.mossglyph.nmbxd"
+        minSdkVersion = flutter.minSdkVersion
         targetSdk = 34
         versionCode = flutterVersionCode.toInteger()
         versionName = flutterVersionName

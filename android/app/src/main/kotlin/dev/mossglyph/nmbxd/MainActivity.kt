@@ -1,4 +1,4 @@
-package org.xnonymous.nmbxd
+package dev.mossglyph.nmbxd
 
 import android.os.Build
 import androidx.core.view.WindowCompat

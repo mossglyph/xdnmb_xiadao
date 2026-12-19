@@ -20,7 +20,7 @@ class _Dialog extends StatelessWidget {
   final ForumData forum;
 
   // ignore: unused_element
-  const _Dialog({super.key, required this.forum});
+  const _Dialog({required this.forum});
 
   @override
   Widget build(BuildContext context) {

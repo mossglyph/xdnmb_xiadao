@@ -21,7 +21,7 @@ class _DrawerHeader extends StatelessWidget {
   final bool isCompact;
 
   // ignore: unused_element
-  const _DrawerHeader({super.key, this.isCompact = false});
+  const _DrawerHeader({this.isCompact = false});
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +41,7 @@ class _DrawerHeader extends StatelessWidget {
           children: [
             if (!isCompact)
               Text(
-                '霞岛',
+                '霞岛EX',
                 style: (theme.appBarTheme.titleTextStyle ??
                         theme.textTheme.titleLarge)
                     ?.apply(
@@ -69,7 +69,7 @@ class _DrawerHeader extends StatelessWidget {
 
 class _DrawerBottom extends StatelessWidget {
   // ignore: unused_element
-  const _DrawerBottom({super.key});
+  const _DrawerBottom();
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -120,7 +120,7 @@ class AppDrawer extends StatelessWidget {
 
 class _EndDrawerHeader extends StatelessWidget {
   // ignore: unused_element
-  const _EndDrawerHeader({super.key});
+  const _EndDrawerHeader();
 
   @override
   Widget build(BuildContext context) {
@@ -172,7 +172,7 @@ class _EndDrawerHeader extends StatelessWidget {
 
 class _EndDrawerBottom extends StatelessWidget {
   // ignore: unused_element
-  const _EndDrawerBottom({super.key});
+  const _EndDrawerBottom();
 
   @override
   Widget build(BuildContext context) {
@@ -219,8 +219,7 @@ class _Tab extends StatelessWidget {
 
   const _Tab(
       // ignore: unused_element
-      {super.key,
-      this.isActive = false,
+      {this.isActive = false,
       required this.width,
       required this.text,
       required this.onTap});
@@ -257,8 +256,7 @@ class _InfiniteTabList extends StatefulWidget {
 
   const _InfiniteTabList(
       // ignore: unused_element
-      {super.key,
-      required this.pageController,
+      {required this.pageController,
       required this.width});
 
   @override

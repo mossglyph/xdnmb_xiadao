@@ -152,7 +152,6 @@ abstract class AppTheme {
         selectedLabelStyle:
             const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
         unselectedLabelStyle: const TextStyle(fontSize: 14.0)),
-    indicatorColor: Colors.blue,
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: AppPageTransitionsBuilder(),
       TargetPlatform.iOS: AppPageTransitionsBuilder(),
@@ -164,7 +163,7 @@ abstract class AppTheme {
             fontWeight: FontWeight.normal,
             letterSpacing: 0.15,
             height: 1.5)), */
-    textTheme: textThemeLight,
+    textTheme: textThemeLight, tabBarTheme: TabBarThemeData(indicatorColor: Colors.blue),
   );
 
   static final ThemeData darkTheme = ThemeData(
@@ -213,7 +212,6 @@ abstract class AppTheme {
         selectedLabelStyle:
             const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
         unselectedLabelStyle: const TextStyle(fontSize: 14.0)),
-    indicatorColor: Colors.white,
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: AppPageTransitionsBuilder(),
       TargetPlatform.iOS: AppPageTransitionsBuilder(),
@@ -225,7 +223,7 @@ abstract class AppTheme {
             fontWeight: FontWeight.normal,
             letterSpacing: 0.15,
             height: 1.5)), */
-    textTheme: textThemeDark,
+    textTheme: textThemeDark, tabBarTheme: TabBarThemeData(indicatorColor: Colors.white),
   );
 }
 

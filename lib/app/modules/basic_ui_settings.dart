@@ -9,7 +9,7 @@ import '../widgets/listenable.dart';
 
 class _UseDrawerAndEndDrawer extends StatelessWidget {
   // ignore: unused_element
-  const _UseDrawerAndEndDrawer({super.key});
+  const _UseDrawerAndEndDrawer();
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +28,7 @@ class _UseDrawerAndEndDrawer extends StatelessWidget {
 
 class _ShowBottomBar extends StatelessWidget {
   // ignore: unused_element
-  const _ShowBottomBar({super.key});
+  const _ShowBottomBar();
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +84,7 @@ class _ShowBottomBar extends StatelessWidget {
 
 class _EndDrawerContent extends StatelessWidget {
   // ignore: unused_element
-  const _EndDrawerContent({super.key});
+  const _EndDrawerContent();
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +147,7 @@ class _EndDrawerContent extends StatelessWidget {
 
 class _AutoHideAppBar extends StatelessWidget {
   // ignore: unused_element
-  const _AutoHideAppBar({super.key});
+  const _AutoHideAppBar();
 
   @override
   Widget build(BuildContext context) {
@@ -166,7 +166,7 @@ class _AutoHideAppBar extends StatelessWidget {
 
 class _FloatingButton extends StatelessWidget {
   // ignore: unused_element
-  const _FloatingButton({super.key});
+  const _FloatingButton();
 
   @override
   Widget build(BuildContext context) {
@@ -222,7 +222,7 @@ class _FloatingButton extends StatelessWidget {
 
 class _DrawerDragRatio extends StatelessWidget {
   // ignore: unused_element
-  const _DrawerDragRatio({super.key});
+  const _DrawerDragRatio();
 
   @override
   Widget build(BuildContext context) {
@@ -261,7 +261,7 @@ class _DrawerDragRatio extends StatelessWidget {
 
 class _PageDragWidthRatio extends StatelessWidget {
   // ignore: unused_element
-  const _PageDragWidthRatio({super.key});
+  const _PageDragWidthRatio();
 
   @override
   Widget build(BuildContext context) {
@@ -300,7 +300,7 @@ class _PageDragWidthRatio extends StatelessWidget {
 
 class _CompactTabAndForumList extends StatelessWidget {
   // ignore: unused_element
-  const _CompactTabAndForumList({super.key});
+  const _CompactTabAndForumList();
 
   @override
   Widget build(BuildContext context) {
@@ -328,7 +328,7 @@ class _CompactTabAndForumList extends StatelessWidget {
 
 class _TransparentSystemNavigationBar extends StatelessWidget {
   // ignore: unused_element
-  const _TransparentSystemNavigationBar({super.key});
+  const _TransparentSystemNavigationBar();
 
   @override
   Widget build(BuildContext context) {
@@ -348,7 +348,7 @@ class _TransparentSystemNavigationBar extends StatelessWidget {
 
 class _ShowPoCookieTag extends StatelessWidget {
   // ignore: unused_element
-  const _ShowPoCookieTag({super.key});
+  const _ShowPoCookieTag();
 
   @override
   Widget build(BuildContext context) {
@@ -369,7 +369,7 @@ class _ShowPoCookieTag extends StatelessWidget {
 
 class _PoCookieColor extends StatelessWidget {
   // ignore: unused_element
-  const _PoCookieColor({super.key});
+  const _PoCookieColor();
 
   @override
   Widget build(BuildContext context) {
@@ -413,7 +413,7 @@ class _PoCookieColor extends StatelessWidget {
 
 class _ShowUserCookieNote extends StatelessWidget {
   // ignore: unused_element
-  const _ShowUserCookieNote({super.key});
+  const _ShowUserCookieNote();
 
   @override
   Widget build(BuildContext context) {
@@ -432,7 +432,7 @@ class _ShowUserCookieNote extends StatelessWidget {
 
 class _ShowUserCookieColor extends StatelessWidget {
   // ignore: unused_element
-  const _ShowUserCookieColor({super.key});
+  const _ShowUserCookieColor();
 
   @override
   Widget build(BuildContext context) {
@@ -451,7 +451,7 @@ class _ShowUserCookieColor extends StatelessWidget {
 
 class _ShowRelativeTime extends StatelessWidget {
   // ignore: unused_element
-  const _ShowRelativeTime({super.key});
+  const _ShowRelativeTime();
 
   @override
   Widget build(BuildContext context) {
@@ -471,7 +471,7 @@ class _ShowRelativeTime extends StatelessWidget {
 
 class _ShowLatestPostTimeInFeed extends StatelessWidget {
   // ignore: unused_element
-  const _ShowLatestPostTimeInFeed({super.key});
+  const _ShowLatestPostTimeInFeed();
 
   @override
   Widget build(BuildContext context) {

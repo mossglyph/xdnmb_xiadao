@@ -12,7 +12,7 @@ import '../widgets/listenable.dart';
 
 class _SaveImagePath extends StatelessWidget {
   // ignore: unused_element
-  const _SaveImagePath({super.key});
+  const _SaveImagePath();
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +53,7 @@ class _SaveImagePath extends StatelessWidget {
 
 class _CacheImageCount extends StatelessWidget {
   // ignore: unused_element
-  const _CacheImageCount({super.key});
+  const _CacheImageCount();
 
   @override
   Widget build(BuildContext context) {
@@ -83,7 +83,7 @@ class _CacheImageCount extends StatelessWidget {
 
 class _ClearImageCache extends StatelessWidget {
   // ignore: unused_element
-  const _ClearImageCache({super.key});
+  const _ClearImageCache();
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -97,7 +97,7 @@ class _ClearImageCache extends StatelessWidget {
 
 class _FollowPlatformBrightness extends StatelessWidget {
   // ignore: unused_element
-  const _FollowPlatformBrightness({super.key});
+  const _FollowPlatformBrightness();
 
   @override
   Widget build(BuildContext context) {
@@ -117,7 +117,7 @@ class _FollowPlatformBrightness extends StatelessWidget {
 
 class _AddBlueIslandEmoticons extends StatelessWidget {
   // ignore: unused_element
-  const _AddBlueIslandEmoticons({super.key});
+  const _AddBlueIslandEmoticons();
 
   @override
   Widget build(BuildContext context) {
@@ -136,7 +136,7 @@ class _AddBlueIslandEmoticons extends StatelessWidget {
 
 class _RestoreForumPage extends StatelessWidget {
   // ignore: unused_element
-  const _RestoreForumPage({super.key});
+  const _RestoreForumPage();
 
   @override
   Widget build(BuildContext context) {
@@ -155,7 +155,7 @@ class _RestoreForumPage extends StatelessWidget {
 
 class _AddDeleteFeedInThread extends StatelessWidget {
   // ignore: unused_element
-  const _AddDeleteFeedInThread({super.key});
+  const _AddDeleteFeedInThread();
 
   @override
   Widget build(BuildContext context) {
@@ -174,7 +174,7 @@ class _AddDeleteFeedInThread extends StatelessWidget {
 
 class _LongPressButtonToOpenNewTab extends StatelessWidget {
   // ignore: unused_element
-  const _LongPressButtonToOpenNewTab({super.key});
+  const _LongPressButtonToOpenNewTab();
 
   @override
   Widget build(BuildContext context) {
@@ -193,7 +193,7 @@ class _LongPressButtonToOpenNewTab extends StatelessWidget {
 
 class _MaxPagesEachTab extends StatelessWidget {
   // ignore: unused_element
-  const _MaxPagesEachTab({super.key});
+  const _MaxPagesEachTab();
 
   @override
   Widget build(BuildContext context) {
@@ -222,7 +222,7 @@ class _MaxPagesEachTab extends StatelessWidget {
 
 class _ImageDisposeDistance extends StatelessWidget {
   // ignore: unused_element
-  const _ImageDisposeDistance({super.key});
+  const _ImageDisposeDistance();
 
   @override
   Widget build(BuildContext context) {
@@ -251,7 +251,7 @@ class _ImageDisposeDistance extends StatelessWidget {
 
 class _FixedImageDisposeRatio extends StatelessWidget {
   // ignore: unused_element
-  const _FixedImageDisposeRatio({super.key});
+  const _FixedImageDisposeRatio();
 
   @override
   Widget build(BuildContext context) {
@@ -280,7 +280,7 @@ class _FixedImageDisposeRatio extends StatelessWidget {
 
 class _FixMissingFont extends StatelessWidget {
   // ignore: unused_element
-  const _FixMissingFont({super.key});
+  const _FixMissingFont();
 
   @override
   Widget build(BuildContext context) {
@@ -300,7 +300,7 @@ class _FixMissingFont extends StatelessWidget {
 
 class _ShowGuide extends StatelessWidget {
   // ignore: unused_element
-  const _ShowGuide({super.key});
+  const _ShowGuide();
 
   @override
   Widget build(BuildContext context) {
