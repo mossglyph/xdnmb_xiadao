@@ -693,7 +693,7 @@ class _FeedBodyState extends State<FeedBody> {
           },
           tabs: const [Tab(text: '订阅'), Tab(text: '标签')],
         ),
-        postList: SwipeablePageView(
+        postList: PageView.builder(
           controller: _pageController,
           itemCount: _feedPageCount,
           itemBuilder: (context, index) {

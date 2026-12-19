@@ -2,11 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:swipeable_page_route/swipeable_page_route.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
 import '../data/models/controller.dart';
-import '../data/services/settings.dart';
 import '../data/services/stack.dart';
 import '../modules/advanced_settings.dart';
 import '../modules/backup.dart';
@@ -27,7 +25,6 @@ import '../modules/ui_settings.dart';
 import '../widgets/feed.dart';
 import '../widgets/forum.dart';
 import '../widgets/history.dart';
-import '../widgets/listenable.dart';
 import '../widgets/tagged.dart';
 import '../widgets/thread.dart';
 
@@ -313,20 +310,11 @@ abstract class PathNames {
   static const String paint = 'paint';
 }
 
-class AppSwipeablePageRoute<T> extends SwipeablePageRoute<T> {
+class AppPageRoute<T> extends MaterialPageRoute<T> {
   bool _maintainState;
-
-  double _backGestureDetectionWidth = Get.mediaQuery.size.width *
-      SettingsService.to.swipeablePageDragWidthRatio;
 
   @override
   bool get maintainState => _maintainState;
-
-  @override
-  bool get canSwipe => SettingsService.to.isSwipeablePageRx;
-
-  @override
-  double get backGestureDetectionWidth => _backGestureDetectionWidth;
 
   @override
   WidgetBuilder get builder => (context) {
@@ -335,13 +323,9 @@ class AppSwipeablePageRoute<T> extends SwipeablePageRoute<T> {
         return super.builder(context);
       };
 
-  AppSwipeablePageRoute(
+  AppPageRoute(
       {super.settings, bool maintainState = true, required super.builder})
-      : _maintainState = maintainState,
-        super(canOnlySwipeFromEdge: true) {
-    SettingsService.to.swipeablePageDragWidthRatioListenable
-        .addListener(_dragWidth);
-  }
+      : _maintainState = maintainState;
 
   void _active() {
     if (isActive && !_maintainState) {
@@ -352,68 +336,6 @@ class AppSwipeablePageRoute<T> extends SwipeablePageRoute<T> {
         }
       });
     }
-  }
-
-  void _dragWidth() =>
-      setState(() => _backGestureDetectionWidth = Get.mediaQuery.size.width *
-          SettingsService.to.swipeablePageDragWidthRatio);
-
-  @override
-  void dispose() {
-    SettingsService.to.swipeablePageDragWidthRatioListenable
-        .removeListener(_dragWidth);
-
-    super.dispose();
-  }
-
-  @override
-  Widget buildTransitions(BuildContext context, Animation<double> animation,
-      Animation<double> secondaryAnimation, Widget child) {
-    final settings = SettingsService.to;
-
-    return SwipeablePageRoute.buildPageTransitions(
-      this,
-      context,
-      animation,
-      secondaryAnimation,
-      child,
-      canSwipe: () => settings.isSwipeablePageRx,
-      canOnlySwipeFromEdge: () => canOnlySwipeFromEdge,
-      backGestureDetectionWidth: () => backGestureDetectionWidth,
-      backGestureDetectionStartOffset: () => backGestureDetectionStartOffset,
-      transitionBuilder: transitionBuilder,
-    );
-  }
-}
-
-class AppPageTransitionsBuilder extends SwipeablePageTransitionsBuilder {
-  const AppPageTransitionsBuilder();
-
-  @override
-  Widget buildTransitions<T>(
-      PageRoute<T> route,
-      BuildContext context,
-      Animation<double> animation,
-      Animation<double> secondaryAnimation,
-      Widget child) {
-    final settings = SettingsService.to;
-
-    return ListenBuilder(
-      listenable: settings.swipeablePageDragWidthRatioListenable,
-      builder: (context, child_) => SwipeablePageRoute.buildPageTransitions<T>(
-        route,
-        context,
-        animation,
-        secondaryAnimation,
-        child,
-        canSwipe: () => settings.isSwipeablePageRx,
-        canOnlySwipeFromEdge: () => true,
-        backGestureDetectionWidth: () =>
-            MediaQuery.sizeOf(context).width *
-            settings.swipeablePageDragWidthRatio,
-        transitionBuilder: transitionBuilder,
-      ),
-    );
   }
 }
 
@@ -432,35 +354,35 @@ Route? onGenerateRoute(RouteSettings settings) {
             transition: Transition.fadeIn,
             opaque: false);
       case AppRoutes.settings:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings, builder: (context) => const SettingsView());
       case AppRoutes.userPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings, builder: (context) => const CookieView());
       case AppRoutes.qrCodeScannerPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings,
             builder: (context) => const QRCodeScannerView());
       case AppRoutes.blacklistPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings, builder: (context) => const BlacklistView());
       case AppRoutes.basicSettingsPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings,
             builder: (context) => const BasicSettingsView());
       case AppRoutes.advancedSettingsPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings,
             builder: (context) => const AdvancedSettingsView());
       case AppRoutes.networkSettingsPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings,
             builder: (context) => const NetworkSettingsView());
       case AppRoutes.uiSettingsPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings, builder: (context) => const UISettingsView());
       case AppRoutes.basicUISettingsPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings,
             builder: (context) => const BasicUISettingsView());
       case AppRoutes.postUISettingsPath:
@@ -471,10 +393,10 @@ Route? onGenerateRoute(RouteSettings settings) {
             page: () => const PostFontSettingsView(),
             transition: Transition.rightToLeft);
       case AppRoutes.backupPath:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings, builder: (context) => const BackupView());
       case AppRoutes.reorderForums:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings,
             builder: (context) => const ReorderForumsView());
       case AppRoutes.editPost:
@@ -485,7 +407,7 @@ Route? onGenerateRoute(RouteSettings settings) {
             page: () => const EditPostView(),
             transition: Transition.rightToLeft);
       case AppRoutes.postDrafts:
-        return AppSwipeablePageRoute(
+        return MaterialPageRoute(
             settings: settings, builder: (context) => const PostDraftsView());
       case AppRoutes.paint:
         return GetPageRoute(

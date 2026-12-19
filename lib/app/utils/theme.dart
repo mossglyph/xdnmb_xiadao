@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../data/services/settings.dart';
-import '../routes/routes.dart';
 import '../utils/extensions.dart';
 
 abstract class AppTheme {
@@ -152,11 +151,6 @@ abstract class AppTheme {
         selectedLabelStyle:
             const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
         unselectedLabelStyle: const TextStyle(fontSize: 14.0)),
-    pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: AppPageTransitionsBuilder(),
-      TargetPlatform.iOS: AppPageTransitionsBuilder(),
-      TargetPlatform.macOS: AppPageTransitionsBuilder(),
-    }),
     /* dialogTheme: DialogTheme(
         contentTextStyle: textThemeLight.titleMedium?.copyWith(
             fontSize: 16.0,
@@ -212,11 +206,6 @@ abstract class AppTheme {
         selectedLabelStyle:
             const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
         unselectedLabelStyle: const TextStyle(fontSize: 14.0)),
-    pageTransitionsTheme: const PageTransitionsTheme(builders: {
-      TargetPlatform.android: AppPageTransitionsBuilder(),
-      TargetPlatform.iOS: AppPageTransitionsBuilder(),
-      TargetPlatform.macOS: AppPageTransitionsBuilder(),
-    }),
     /* dialogTheme: DialogTheme(
         contentTextStyle: textThemeDark.titleMedium?.copyWith(
             fontSize: 16.0,

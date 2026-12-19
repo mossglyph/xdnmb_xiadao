@@ -45,21 +45,12 @@ import 'thread.dart';
 
 Future<T?> postListDialog<T>(Widget widget, {int? index}) {
   final settings = SettingsService.to;
-  final data = PersistentDataService.to;
   final controller = PostListController.get();
 
   return Get.dialog<T>(Obx(() {
-    final isAutoHideAppBar = settings.autoHideAppBarRx;
-    final isShowBottomBar = PostListBottomBar.isShownRx;
-
-    return (isAutoHideAppBar || isShowBottomBar)
+    return settings.autoHideAppBarRx
         ? Container(
-            margin: EdgeInsets.only(
-              top: isAutoHideAppBar ? controller.appBarHeight : 0.0,
-              bottom: (!data.isKeyboardVisible && isShowBottomBar)
-                  ? PostListBottomBar.height
-                  : 0.0,
-            ),
+            margin: EdgeInsets.only(top: controller.appBarHeight),
             child: widget)
         : widget;
   }), navigatorKey: postListkey(index));

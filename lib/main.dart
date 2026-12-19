@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:get/get.dart';
-import 'package:swipeable_page_route/swipeable_page_route.dart';
 
 import 'app/data/services/persistent.dart';
 import 'app/data/services/services.dart';
@@ -50,7 +49,7 @@ class _XdnmbApp extends StatelessWidget {
         initialBinding: servicesBindings(),
         initialRoute: AppRoutes.home,
         onGenerateInitialRoutes: (initialRoute) =>
-            [SwipeablePageRoute(builder: (context) => const PostListView())],
+            [MaterialPageRoute(builder: (context) => const PostListView())],
         onGenerateRoute: onGenerateRoute,
         theme: AppTheme.theme,
         darkTheme: AppTheme.darkTheme,

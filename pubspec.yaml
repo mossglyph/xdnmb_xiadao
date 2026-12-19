@@ -62,7 +62,6 @@ dependencies:
   saver_gallery: ^3.0.5
   screenshot: ^3.0.0
   showcaseview: ^3.0.0
-  swipeable_page_route: ^0.4.3
   system_info2: ^4.0.0
   timeago_flutter: ^3.6.0
   url_launcher: ^6.3.0

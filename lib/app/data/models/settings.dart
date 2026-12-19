@@ -60,16 +60,6 @@ abstract class Settings {
 
   static const String showDrawerAndEndDrawerGuide = 'showGuideWithoutBottomBar';
 
-  static const String showOnlyEndDrawerGuide = 'showOnlyEndDrawerGuide';
-
-  static const String showBottomBarGuide = 'showBottomBarGuide';
-
-  static const String useDrawerAndEndDrawer = 'useDrawerAndEndDrawer';
-
-  static const String showBottomBar = 'showBottomBar';
-
-  static const String autoHideBottomBar = 'autoHideBottomBar';
-
   static const String endDrawerContent = 'endDrawerContent';
 
   static const String autoHideAppBar = 'autoHideAppBar';
@@ -79,11 +69,6 @@ abstract class Settings {
   static const String autoHideFloatingButton = 'autoHideFloatingButton';
 
   static const String drawerEdgeDragWidthRatio = 'drawerEdgeDragWidthRatio';
-
-  static const String swipeablePageDragWidthRatio =
-      'swipeablePageDragWidthRatio';
-
-  static const String compactTabAndForumList = 'compactTabAndForumList';
 
   static const String transparentSystemNavigationBar =
       'transparentSystemNavigationBar';

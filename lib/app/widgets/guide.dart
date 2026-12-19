@@ -9,15 +9,7 @@ abstract class Guide {
 
   static bool isShowDrawerGuides = false;
 
-  static bool isShowEndDrawerHasOnlyOneListGuides = false;
-
-  static bool isShowBottomBarGuides = false;
-
-  static bool isShowTabListGuide = false;
-
-  static bool isShowForumListGuide = false;
-
-  static bool isShowEndDrawerBottomGuides = false;
+  static bool isShowEndDrawerGuides = false;
 
   static List<GlobalKey> get forumGuides => [
         if (AppBarMenuGuide._key.currentState?.mounted ?? false)
@@ -46,45 +38,12 @@ abstract class Guide {
         if (FeedGuide._key.currentState?.mounted ?? false) FeedGuide._key,
       ];
 
-  static List<GlobalKey> get endDrawerHasOnlyOneListGuides => [
+  static List<GlobalKey> get endDrawerGuides => [
         if (ForumListGuide._key.currentState?.mounted ?? false)
           ForumListGuide._key,
         if (TabListGuide._key.currentState?.mounted ?? false) TabListGuide._key,
         if (ReorderForumsGuide._key.currentState?.mounted ?? false)
           ReorderForumsGuide._key,
-      ];
-
-  static List<GlobalKey> get bottomBarGuides => [
-        if (SearchGuide._key.currentState?.mounted ?? false) SearchGuide._key,
-        if (SettingsGuide._key.currentState?.mounted ?? false)
-          SettingsGuide._key,
-        if (CompactListButtonGuide._key.currentState?.mounted ?? false)
-          CompactListButtonGuide._key,
-        if (TabListButtonGuide._key.currentState?.mounted ?? false)
-          TabListButtonGuide._key,
-        if (ForumListButtonGuide._key.currentState?.mounted ?? false)
-          ForumListButtonGuide._key,
-        if (FeedGuide._key.currentState?.mounted ?? false) FeedGuide._key,
-        if (HistoryGuide._key.currentState?.mounted ?? false) HistoryGuide._key,
-        if (EditPostGuide._key.currentState?.mounted ?? false)
-          EditPostGuide._key,
-      ];
-
-  static List<GlobalKey> get tabListGuide => [
-        if (TabListGuide._key.currentState?.mounted ?? false) TabListGuide._key,
-      ];
-
-  static List<GlobalKey> get forumListGuide => [
-        if (ForumListGuide._key.currentState?.mounted ?? false)
-          ForumListGuide._key,
-      ];
-
-  static List<GlobalKey> get endDrawerBottomGuides => [
-        if (HistoryGuide._key.currentState?.mounted ?? false) HistoryGuide._key,
-        if (FeedGuide._key.currentState?.mounted ?? false) FeedGuide._key,
-        if (SettingsGuide._key.currentState?.mounted ?? false)
-          SettingsGuide._key,
-        if (SearchGuide._key.currentState?.mounted ?? false) SearchGuide._key,
       ];
 }
 
@@ -102,23 +61,8 @@ class AppBarMenuGuide extends StatelessWidget {
     return SettingsService.shouldShowGuide
         ? Obx(
             () {
-              late final String text;
-              switch (settings.endDrawerSettingRx) {
-                case 0:
-                  text = '标签页和版块列表';
-                  break;
-                case 1:
-                  text = '标签页列表';
-                  break;
-                case 2:
-                  text = '版块列表';
-                  break;
-                case 3:
-                  text = '标签页和版块列表';
-                  break;
-                default:
-                  text = '未知列表';
-              }
+              final text =
+                  settings.endDrawerSettingRx == 1 ? '标签页列表' : '版块列表';
 
               // autocorrect: false
               return Showcase(
@@ -142,43 +86,14 @@ class AppBarTitleGuide extends StatelessWidget {
   const AppBarTitleGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final settings = SettingsService.to;
-
-    return SettingsService.shouldShowGuide
-        ? Obx(
-            () {
-              late final String text;
-              switch (settings.endDrawerSettingRx) {
-                case 0:
-                  text = '标签页和版块列表';
-                  break;
-                case 1:
-                  text = '标签页列表';
-                  break;
-                case 2:
-                  text = '版块列表';
-                  break;
-                case 3:
-                  text = '未知列表';
-                  break;
-                default:
-                  text = '未知列表';
-              }
-
-              return Showcase(
-                key: _key,
-                title: '标题栏',
-                description: (settings.useDrawerAndEndDrawerRx ||
-                        settings.endDrawerSettingRx == 3)
-                    ? '点击刷新页面'
-                    : '点击刷新页面，双击显示$text',
-                child: child,
-              );
-            },
-          )
-        : child;
-  }
+  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+      ? Showcase(
+          key: _key,
+          title: '标题栏',
+          description: '点击刷新页面',
+          child: child,
+        )
+      : child;
 }
 
 class AppBarPageButtonGuide extends StatelessWidget {
@@ -234,19 +149,6 @@ class FloatingButtonGuide extends StatelessWidget {
       : child;
 }
 
-class EditPostGuide extends StatelessWidget {
-  static final GlobalKey _key = GlobalKey();
-
-  final Widget child;
-
-  const EditPostGuide(this.child, {super.key});
-
-  @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
-      ? Showcase(key: _key, title: '发串', description: '点击发串或回串', child: child)
-      : child;
-}
-
 class TabListGuide extends StatelessWidget {
   static final GlobalKey _key = GlobalKey();
 
@@ -261,28 +163,9 @@ class TabListGuide extends StatelessWidget {
     final settings = SettingsService.to;
 
     return Obx(() {
-      late final String text;
-      switch (settings.endDrawerSettingRx) {
-        case 0:
-          text = '';
-          break;
-        case 1:
-          if (settings.useDrawerAndEndDrawerRx) {
-            text = '从左向右划可以打开标签页列表，';
-          } else {
-            text = '';
-          }
-
-          break;
-        case 2:
-          text = '从右向左划可以打开标签页列表，';
-          break;
-        case 3:
-          text = '从右向左划可以打开标签页列表和版块列表，';
-          break;
-        default:
-          text = '';
-      }
+      final text = settings.endDrawerSettingRx == 1
+          ? '从左向右划可以打开标签页列表，'
+          : '从右向左划可以打开标签页列表，';
 
       // autocorrect: false
       return Showcase(
@@ -372,51 +255,6 @@ class FeedGuide extends StatelessWidget {
       : child;
 }
 
-class CompactListButtonGuide extends StatelessWidget {
-  static final GlobalKey _key = GlobalKey();
-
-  final Widget child;
-
-  const CompactListButtonGuide(this.child, {super.key});
-
-  @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
-      ? Showcase(
-          key: _key,
-          title: '标签页和版块列表',
-          description: '点击打开标签页和版块列表',
-          child: child)
-      : child;
-}
-
-class TabListButtonGuide extends StatelessWidget {
-  static final GlobalKey _key = GlobalKey();
-
-  final Widget child;
-
-  const TabListButtonGuide(this.child, {super.key});
-
-  @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
-      ? Showcase(
-          key: _key, title: '标签页列表', description: '点击打开标签页列表', child: child)
-      : child;
-}
-
-class ForumListButtonGuide extends StatelessWidget {
-  static final GlobalKey _key = GlobalKey();
-
-  final Widget child;
-
-  const ForumListButtonGuide(this.child, {super.key});
-
-  @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
-      ? Showcase(
-          key: _key, title: '版块列表', description: '点击打开版块列表', child: child)
-      : child;
-}
-
 class ForumListGuide extends StatelessWidget {
   static final GlobalKey _key = GlobalKey();
 
@@ -429,28 +267,9 @@ class ForumListGuide extends StatelessWidget {
     final settings = SettingsService.to;
 
     return Obx(() {
-      late final String text;
-      switch (settings.endDrawerSettingRx) {
-        case 0:
-          text = '';
-          break;
-        case 1:
-          text = '从右向左划可以打开版块列表，';
-          break;
-        case 2:
-          if (settings.useDrawerAndEndDrawerRx) {
-            text = '从左向右划可以打开版块列表，';
-          } else {
-            text = '';
-          }
-
-          break;
-        case 3:
-          text = '从右向左划可以切换标签页列表和版块列表，';
-          break;
-        default:
-          text = '';
-      }
+      final text = settings.endDrawerSettingRx == 1
+          ? '从右向左划可以打开版块列表，'
+          : '从左向右划可以打开版块列表，';
 
       // autocorrect: false
       return Showcase(

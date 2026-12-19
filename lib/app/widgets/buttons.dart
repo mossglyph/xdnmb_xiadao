@@ -3,7 +3,6 @@ import 'package:get/get.dart';
 
 import '../data/services/settings.dart';
 import '../data/services/tag.dart';
-import '../modules/post_list.dart';
 import '../routes/routes.dart';
 import '../utils/icons.dart';
 import '../utils/navigation.dart';
@@ -348,13 +347,7 @@ class HistoryButton extends StatelessWidget {
 
   void _onTap() {
     onTapPrelude?.call();
-
-    if (SettingsService.to.hasBottomBar && PostListController.get().isHistory) {
-      postListBack();
-    } else {
-      AppRoutes.toHistory();
-    }
-
+    AppRoutes.toHistory();
     onTapEnd?.call();
   }
 
@@ -408,13 +401,7 @@ class FeedButton extends StatelessWidget {
 
   void _onTap() {
     onTapPrelude?.call();
-
-    if (SettingsService.to.hasBottomBar && PostListController.get().isFeed) {
-      postListBack();
-    } else {
-      AppRoutes.toFeed();
-    }
-
+    AppRoutes.toFeed();
     onTapEnd?.call();
   }
 
