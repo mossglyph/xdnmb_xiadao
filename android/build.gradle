@@ -5,14 +5,27 @@ allprojects {
     }
 }
 
-rootProject.buildDir = "../build"
+final Directory newBuildDir = rootProject.layout.buildDirectory.dir("../../build").get()
+rootProject.layout.buildDirectory.value(newBuildDir)
+
 subprojects {
-    project.buildDir = "${rootProject.buildDir}/${project.name}"
+    final Directory newSubprojectBuildDir = newBuildDir.dir(project.name)
+    project.layout.buildDirectory.value(newSubprojectBuildDir)
+}
+subprojects {
+    afterEvaluate { project ->
+        if (project.hasProperty("android")) {
+            def currentSdk = project.android.compileSdk
+            if (currentSdk == null || currentSdk < 36) {
+                project.android.compileSdk = 36
+            }
+        }
+    }
 }
 subprojects {
     project.evaluationDependsOn(":app")
 }
 
 tasks.register("clean", Delete) {
-    delete rootProject.buildDir
+    delete rootProject.layout.buildDirectory
 }

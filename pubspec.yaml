@@ -50,8 +50,6 @@ dependencies:
   isar_flutter_libs:
     version: *isar_version
   loader_overlay: ^4.0.0
-  media_scanner:
-    git: https://github.com/wukgdu/media_scanner.git
   mime: ^1.0.5
   mobile_scanner: ^5.1.1
   package_info_plus: ^8.0.0

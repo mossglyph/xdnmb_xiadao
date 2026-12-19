@@ -1,12 +1,11 @@
 import 'dart:io' as io;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 // ignore: implementation_imports
 import 'package:flutter_cache_manager/src/cache_store.dart';
 import 'package:get/get.dart';
-import 'package:media_scanner/media_scanner.dart';
 import 'package:path/path.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
@@ -51,6 +50,16 @@ class XdnmbImageCacheManager extends CacheManager with ImageCacheManager {
 }
 
 BaseCacheManager? get xdnmbImageCacheManagerOrNull => XdnmbImageCacheManager();
+
+const MethodChannel _mediaScannerChannel = MethodChannel('media_scanner');
+
+Future<void> _refreshAndroidGallery(String path) async {
+  try {
+    await _mediaScannerChannel.invokeMethod('refreshGallery', {'path': path});
+  } catch (e) {
+    debugPrint('刷新相册媒体库失败：$e');
+  }
+}
 
 Future<void> clearXdnmbImageCache() => XdnmbImageCacheManager().emptyCache();
 
@@ -104,7 +113,7 @@ Future<void> savePlatformPostImage(PostBase post) async {
 
         await info.file.copy(path);
         if (GetPlatform.isAndroid) {
-          await MediaScanner.loadMedia(path: path);
+          await _refreshAndroidGallery(path);
         }
 
         showToast('图片保存在 $savePath');
@@ -168,7 +177,7 @@ Future<bool> savePlatformImageData(
       final file = io.File(path);
       await file.writeAsBytes(imageData);
       if (GetPlatform.isAndroid) {
-        await MediaScanner.loadMedia(path: path);
+        await _refreshAndroidGallery(path);
       }
 
       showToast('图片保存在 $savePath');
