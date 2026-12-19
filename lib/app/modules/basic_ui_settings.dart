@@ -63,7 +63,7 @@ class _WideLayoutSettings extends StatelessWidget {
           ),
           ListTile(
             title: const Text('瀑布流单列卡片最大宽度'),
-            subtitle: const Text('宽度越小同屏列数越多'),
+            subtitle: const Text('居中限宽展示（最多 4 列），宽度越大同屏列数越少'),
             trailing: Text('${settings.waterfallMaxCardWidth.toInt()} px'),
             onTap: () async {
               final width = await Get.dialog<double>(NumRangeDialog<double>(
@@ -74,6 +74,22 @@ class _WideLayoutSettings extends StatelessWidget {
               ));
               if (width != null) {
                 settings.waterfallMaxCardWidth = width;
+              }
+            },
+          ),
+          ListTile(
+            title: const Text('瀑布流卡片最大预览行数'),
+            subtitle: const Text('减少正文预览行数可进一步降低瀑布流信息密度'),
+            trailing: Text('${settings.waterfallMaxLines} 行'),
+            onTap: () async {
+              final lines = await Get.dialog<int>(NumRangeDialog<int>(
+                text: '最大行数',
+                initialValue: settings.waterfallMaxLines,
+                min: SettingsService.minWaterfallMaxLines,
+                max: SettingsService.maxWaterfallMaxLines,
+              ));
+              if (lines != null) {
+                settings.waterfallMaxLines = lines;
               }
             },
           ),

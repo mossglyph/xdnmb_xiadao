@@ -17,6 +17,7 @@ import '../utils/theme.dart';
 import '../utils/toast.dart';
 import 'listenable.dart';
 import 'loading.dart';
+import 'post_list_scope.dart';
 
 class _MinHeightIndicator extends StatelessWidget {
   static const double _minHeight = 90.0;
@@ -43,8 +44,13 @@ class _BiListViewRefreshHeader extends MaterialHeader {
   @override
   Widget build(BuildContext context, IndicatorState state) {
     final settings = SettingsService.to;
+    final inSplitPane = PostListScope.isInSplitPane(context);
 
-    return Obx(() => settings.autoHideAppBarRx
+    if (inSplitPane) {
+      return super.build(context, state);
+    }
+
+    return Obx(() => settings.isEffectiveAutoHideAppBarRx
         ? Padding(
             padding: EdgeInsets.only(top: postListController.appBarHeight),
             child: super.build(context, state),
@@ -59,9 +65,12 @@ class _BiListViewHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (PostListScope.isInSplitPane(context)) {
+      return const SizedBox.shrink();
+    }
     final settings = SettingsService.to;
 
-    return Obx(() => settings.autoHideAppBarRx
+    return Obx(() => settings.isEffectiveAutoHideAppBarRx
         ? const SizedBox(height: PostListAppBar.height)
         : const SizedBox.shrink());
   }
@@ -541,8 +550,8 @@ class _BiListViewState<T> extends State<BiListView<T>>
             pagingController: pagingController,
             builderDelegate: builderDelegate,
             crossAxisCount: columns,
-            crossAxisSpacing: 8.0,
-            mainAxisSpacing: 0.0,
+            crossAxisSpacing: 14.0,
+            mainAxisSpacing: 4.0,
             showNewPageProgressIndicatorAsGridChild: false,
             showNewPageErrorIndicatorAsGridChild: false,
             showNoMoreItemsIndicatorAsGridChild: false,
@@ -603,27 +612,42 @@ class _BiListViewState<T> extends State<BiListView<T>>
           canRefreshAfterNoMore: true,
           canLoadAfterNoMore: widget.lastPage == null ? true : false,
           childBuilder: (context, physics) => Obx(() {
+            final isOutOfBoundary = _isOutOfBoundary.value;
+            final isSplitActive = stacks.isSplitViewActive.value;
+            final wideLayoutMode = settings.wideLayoutModeRx;
+            final maxCardWidth = settings.waterfallMaxCardWidthRx;
+            final inSplitPane = PostListScope.isInSplitPane(context);
+
             final availableWidth = constraints.maxWidth - 10.0;
             final isThread = widget.postListController.isThreadType;
             final useWaterfall = !isThread &&
-                !stacks.isSplitViewActive.value &&
-                settings.wideLayoutModeRx == 1;
+                !inSplitPane &&
+                !isSplitActive &&
+                wideLayoutMode == 1;
             final int columns = useWaterfall
                 ? AppResponsive.waterfallColumns(
                     availableWidth: availableWidth,
-                    maxCardWidth: settings.waterfallMaxCardWidthRx,
+                    maxCardWidth: maxCardWidth,
                   )
                 : 1;
-            final double horizontalMargin = (columns == 1 &&
-                    isThread &&
-                    !stacks.isSplitViewActive.value &&
-                    availableWidth > AppResponsive.threadMaxReadingWidth + 16.0)
-                ? (availableWidth - AppResponsive.threadMaxReadingWidth) / 2.0
-                : 0.0;
+            double horizontalMargin = 0.0;
+            if (columns > 1 &&
+                availableWidth > AppResponsive.waterfallMaxContentWidth + 24.0) {
+              horizontalMargin =
+                  (availableWidth - AppResponsive.waterfallMaxContentWidth) /
+                      2.0;
+            } else if (columns == 1 &&
+                isThread &&
+                !inSplitPane &&
+                !isSplitActive &&
+                availableWidth > AppResponsive.threadMaxReadingWidth + 16.0) {
+              horizontalMargin =
+                  (availableWidth - AppResponsive.threadMaxReadingWidth) / 2.0;
+            }
 
             final Widget scrollable = Scrollable(
               controller: _scrollController,
-              physics: _isOutOfBoundary.value
+              physics: isOutOfBoundary
                   ? physics
                   : const ClampingScrollPhysics(
                       parent: RangeMaintainingScrollPhysics()),

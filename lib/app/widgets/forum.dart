@@ -365,26 +365,30 @@ class _ForumBodyState extends State<ForumBody> {
                     controller: scrollController,
                     index: thread.toIndex(),
                     child: Obx(
-                      () => PostCard(
-                        isSelected: stacks.isSplitViewActive.value &&
-                            stacks.activeDetailThreadId() == mainPost.id,
-                        child: PostInkWell(
-                          post: mainPost,
-                          poUserHash: mainPost.userHash,
-                          contentMaxLines: 8,
-                          showFullTime: false,
-                          showPostId: false,
-                          showForumName: controller.isTimeline,
-                          onTap: (post) => AppRoutes.toThread(
-                            mainPostId: mainPost.id,
-                            mainPost: mainPost,
-                            fromList: true,
+                      () {
+                        final isSplit = stacks.isSplitViewActive.value;
+                        final maxLines = settings.listCardMaxLinesRx(context);
+                        return PostCard(
+                          isSelected: isSplit &&
+                              stacks.activeDetailThreadId() == mainPost.id,
+                          child: PostInkWell(
+                            post: mainPost,
+                            poUserHash: mainPost.userHash,
+                            contentMaxLines: maxLines,
+                            showFullTime: false,
+                            showPostId: false,
+                            showForumName: controller.isTimeline,
+                            onTap: (post) => AppRoutes.toThread(
+                              mainPostId: mainPost.id,
+                              mainPost: mainPost,
+                              fromList: true,
+                            ),
+                            onLongPress: (post) => postListDialog(
+                              _ForumDialog(controller: controller, post: post),
+                            ),
                           ),
-                          onLongPress: (post) => postListDialog(
-                            _ForumDialog(controller: controller, post: post),
-                          ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   )
                 : const SizedBox.shrink(),

@@ -858,9 +858,9 @@ class _ThreadBodyState extends State<ThreadBody> {
 
     _anchorController = PostListScrollController(
       getInitialScrollOffset: () =>
-          settings.autoHideAppBar ? -_controller.appBarHeight : 0.0,
+          settings.isEffectiveAutoHideAppBar ? -_controller.appBarHeight : 0.0,
       getAnchorOffset: () =>
-          settings.autoHideAppBar ? _controller.appBarHeight : 0.0,
+          settings.isEffectiveAutoHideAppBar ? _controller.appBarHeight : 0.0,
       onIndexChanged: (index, userScroll) {
         _controller.page = index.pageFromPostIndex;
         _controller.browsePostId = index.postIdFromPostIndex;

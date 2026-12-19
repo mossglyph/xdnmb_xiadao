@@ -12,10 +12,13 @@ import 'package:xdnmb_api/xdnmb_api.dart';
 
 import '../../utils/backup.dart';
 import '../../utils/extensions.dart';
+import '../../utils/responsive.dart';
+import '../../widgets/post_list_scope.dart';
 import '../models/forum.dart';
 import '../models/hive.dart';
 import '../models/settings.dart';
 import 'image.dart';
+import 'stack.dart';
 import 'user.dart';
 
 final ForumData defaultForum = ForumData(
@@ -95,6 +98,8 @@ class SettingsService extends GetxService {
   late final RxBool _showWideTabBar;
 
   late final RxDouble _waterfallMaxCardWidth;
+
+  late final RxInt _waterfallMaxLines;
 
   final RxBool isReady = false.obs;
 
@@ -348,6 +353,17 @@ class SettingsService extends GetxService {
   }
 
   bool get autoHideAppBarRx => _autoHideAppBar.value;
+
+  /// 实际生效的自动隐藏标题栏状态（主从分栏模式下左右面板标题栏常驻不叠加）
+  bool get isEffectiveAutoHideAppBar =>
+      autoHideAppBar && !ControllerStacksService.to.isSplitViewActive.value;
+
+  /// 在 `Obx` 中安全读取（先无条件读取两个 `Rx`，避免逻辑短路导致 GetX 空监听异常）
+  bool get isEffectiveAutoHideAppBarRx {
+    final autoHide = autoHideAppBarRx;
+    final isSplit = ControllerStacksService.to.isSplitViewActive.value;
+    return autoHide && !isSplit;
+  }
 
   bool get hideFloatingButton =>
       _settingsBox.get(Settings.hideFloatingButton, defaultValue: false);
@@ -611,11 +627,13 @@ class SettingsService extends GetxService {
 
   static const double minWaterfallMaxCardWidth = 260.0;
 
-  static const double maxWaterfallMaxCardWidth = 600.0;
+  static const double maxWaterfallMaxCardWidth = 640.0;
+
+  static const double defaultWaterfallMaxCardWidth = 440.0;
 
   double get waterfallMaxCardWidth =>
-      ((_settingsBox.get(Settings.waterfallMaxCardWidth, defaultValue: 380.0)
-                  as num)
+      ((_settingsBox.get(Settings.waterfallMaxCardWidth,
+                  defaultValue: defaultWaterfallMaxCardWidth) as num)
               .toDouble())
           .clamp(minWaterfallMaxCardWidth, maxWaterfallMaxCardWidth);
 
@@ -626,6 +644,37 @@ class SettingsService extends GetxService {
   }
 
   double get waterfallMaxCardWidthRx => _waterfallMaxCardWidth.value;
+
+  static const int minWaterfallMaxLines = 2;
+
+  static const int maxWaterfallMaxLines = 12;
+
+  static const int defaultWaterfallMaxLines = 4;
+
+  int get waterfallMaxLines =>
+      (_settingsBox.get(Settings.waterfallMaxLines,
+              defaultValue: defaultWaterfallMaxLines) as int)
+          .clamp(minWaterfallMaxLines, maxWaterfallMaxLines);
+
+  set waterfallMaxLines(int lines) {
+    final v = lines.clamp(minWaterfallMaxLines, maxWaterfallMaxLines);
+    _settingsBox.put(Settings.waterfallMaxLines, v);
+    _waterfallMaxLines.value = v;
+  }
+
+  int get waterfallMaxLinesRx => _waterfallMaxLines.value;
+
+  /// 在 `Obx` 中安全读取列表卡片最大预览行数（瀑布流模式下收紧正文行数以降低信息密度）
+  int listCardMaxLinesRx(BuildContext context, {int normalMaxLines = 8}) {
+    final mode = wideLayoutModeRx;
+    final wfLines = waterfallMaxLinesRx;
+    final isSplit = ControllerStacksService.to.isSplitViewActive.value;
+    final inSplitPane = PostListScope.isInSplitPane(context);
+    if (!inSplitPane && !isSplit && AppResponsive.isWide(context) && mode == 1) {
+      return wfLines;
+    }
+    return normalMaxLines;
+  }
 
   late final ValueListenable<Box> isDarkModeListenable;
 
@@ -920,6 +969,7 @@ class SettingsService extends GetxService {
       Settings.wideSidebarExpanded,
       Settings.showWideTabBar,
       Settings.waterfallMaxCardWidth,
+      Settings.waterfallMaxLines,
     ]);
 
     _endDrawerContent = endDrawerSetting.obs;
@@ -931,6 +981,7 @@ class SettingsService extends GetxService {
     _wideSidebarExpanded = wideSidebarExpanded.obs;
     _showWideTabBar = showWideTabBar.obs;
     _waterfallMaxCardWidth = waterfallMaxCardWidth.obs;
+    _waterfallMaxLines = waterfallMaxLines.obs;
     shouldShowGuide = kIsWeb ? false : showGuide;
     isShowGuide = shouldShowGuide;
 
@@ -1068,6 +1119,7 @@ class SettingsRestoreData extends RestoreData {
     Settings.wideSidebarExpanded,
     Settings.showWideTabBar,
     Settings.waterfallMaxCardWidth,
+    Settings.waterfallMaxLines,
   ];
 
   @override

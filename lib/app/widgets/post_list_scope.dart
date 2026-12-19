@@ -23,6 +23,11 @@ class PostListScope extends InheritedWidget {
   static PostListController controllerOf(BuildContext context) =>
       maybeOf(context)?.controller ?? PostListController.get();
 
+  static bool isInSplitPane(BuildContext context) {
+    final scope = maybeOf(context);
+    return scope != null && (scope.isMasterPane || scope.isDetailPane);
+  }
+
   @override
   bool updateShouldNotify(covariant PostListScope oldWidget) =>
       controller != oldWidget.controller ||

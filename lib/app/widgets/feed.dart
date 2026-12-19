@@ -284,23 +284,27 @@ class _FeedItemState extends State<_FeedItem> {
     return ListenBuilder(
       listenable: stacks.notifier,
       builder: (context, _) => Obx(
-        () => PostCard(
-          isSelected: stacks.isSplitViewActive.value &&
-              stacks.activeDetailThreadId() == _feed.id,
-          child: FutureBuilder<DateTime?>(
-        future: _getLatestPostTime,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.done &&
-              snapshot.hasError) {
-            debugPrint('获取订阅最新回复引用出错：${exceptionMessage(snapshot.error!)}');
-          }
+        () {
+          final isSplit = stacks.isSplitViewActive.value;
+          final maxLines = settings.listCardMaxLinesRx(context);
+          return PostCard(
+            isSelected:
+                isSplit && stacks.activeDetailThreadId() == _feed.id,
+            child: FutureBuilder<DateTime?>(
+              future: _getLatestPostTime,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.done &&
+                    snapshot.hasError) {
+                  debugPrint(
+                      '获取订阅最新回复引用出错：${exceptionMessage(snapshot.error!)}');
+                }
 
-          final replyTime = snapshot.data;
+                final replyTime = snapshot.data;
 
-          return PostInkWell(
-            post: _feed,
-            poUserHash: _feed.userHash,
-            contentMaxLines: 8,
+                return PostInkWell(
+                  post: _feed,
+                  poUserHash: _feed.userHash,
+                  contentMaxLines: maxLines,
             showFullTime: false,
             showPostId: false,
             footer: (!settings.isNotShowLatestPostTimeInFeed &&
@@ -343,7 +347,8 @@ class _FeedItemState extends State<_FeedItem> {
           );
         },
       ),
-        ),
+          );
+        },
       ),
     );
   }

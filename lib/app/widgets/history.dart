@@ -446,16 +446,20 @@ class _BrowseHistoryItemState extends State<_BrowseHistoryItem> {
             _history.browsePostId ?? _history.onlyPoBrowsePostId;
 
         return Obx(
-          () => widget.browse.isVisible
-              ? PostCard(
-                  key: ValueKey<int>(_history.id),
-                  isSelected: ControllerStacksService.to.isSplitViewActive.value &&
-                      ControllerStacksService.to.activeDetailThreadId() ==
-                          _history.id,
-                  child: PostInkWell(
-                    post: _history,
-                    poUserHash: _history.userHash,
-                    contentMaxLines: 8,
+          () {
+            final visible = widget.browse.isVisible;
+            final isSplit = ControllerStacksService.to.isSplitViewActive.value;
+            final maxLines = settings.listCardMaxLinesRx(context);
+            return visible
+                ? PostCard(
+                    key: ValueKey<int>(_history.id),
+                    isSelected: isSplit &&
+                        ControllerStacksService.to.activeDetailThreadId() ==
+                            _history.id,
+                    child: PostInkWell(
+                      post: _history,
+                      poUserHash: _history.userHash,
+                      contentMaxLines: maxLines,
                     onText: !(widget.search?.useWildcard ?? true)
                         ? (context, text) => Regex.onSearchText(
                             text: text, search: widget.search!)
@@ -506,7 +510,8 @@ class _BrowseHistoryItemState extends State<_BrowseHistoryItem> {
                     )),
                   ),
                 )
-              : const SizedBox.shrink(),
+              : const SizedBox.shrink();
+          },
         );
       },
     );
@@ -651,17 +656,23 @@ class _PostHistoryItemState extends State<_PostHistoryItem> {
           }
 
           return Obx(
-            () => widget.mainPost.isVisible
-                ? PostCard(
-                    key: ValueKey<int>(_post.id),
-                    isSelected: _post.hasPostId &&
-                        ControllerStacksService.to.isSplitViewActive.value &&
-                        ControllerStacksService.to.activeDetailThreadId() ==
-                            _post.postId,
-                    child: PostInkWell(
-                      post: _post.toPost(),
-                      poUserHash: _post.userHash,
-                      contentMaxLines: 8,
+            () {
+              final visible = widget.mainPost.isVisible;
+              final isSplit =
+                  ControllerStacksService.to.isSplitViewActive.value;
+              final maxLines =
+                  SettingsService.to.listCardMaxLinesRx(context);
+              return visible
+                  ? PostCard(
+                      key: ValueKey<int>(_post.id),
+                      isSelected: _post.hasPostId &&
+                          isSplit &&
+                          ControllerStacksService.to.activeDetailThreadId() ==
+                              _post.postId,
+                      child: PostInkWell(
+                        post: _post.toPost(),
+                        poUserHash: _post.userHash,
+                        contentMaxLines: maxLines,
                       onText: !(widget.search?.useWildcard ?? true)
                           ? (context, text) => Regex.onSearchText(
                               text: text, search: widget.search!)
@@ -693,7 +704,8 @@ class _PostHistoryItemState extends State<_PostHistoryItem> {
                       )),
                     ),
                   )
-                : const SizedBox.shrink(),
+                : const SizedBox.shrink();
+            },
           );
         },
       );
@@ -837,12 +849,16 @@ class _ReplyHistoryItemState extends State<_ReplyHistoryItem> {
           }
 
           return Obx(
-            () => widget.reply.isVisible
-                ? PostCard(
-                    key: ValueKey<int>(_reply.id),
-                    child: PostInkWell(
-                      post: _reply.toPost(),
-                      contentMaxLines: 8,
+            () {
+              final visible = widget.reply.isVisible;
+              final maxLines =
+                  SettingsService.to.listCardMaxLinesRx(context);
+              return visible
+                  ? PostCard(
+                      key: ValueKey<int>(_reply.id),
+                      child: PostInkWell(
+                        post: _reply.toPost(),
+                        contentMaxLines: maxLines,
                       onText: !(widget.search?.useWildcard ?? true)
                           ? (context, text) => Regex.onSearchText(
                               text: text, search: widget.search!)
@@ -882,7 +898,8 @@ class _ReplyHistoryItemState extends State<_ReplyHistoryItem> {
                       )),
                     ),
                   )
-                : const SizedBox.shrink(),
+                : const SizedBox.shrink();
+            },
           );
         },
       );

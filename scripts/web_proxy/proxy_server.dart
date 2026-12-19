@@ -168,6 +168,7 @@ Future<void> _handleStatic(HttpRequest request, Directory webDir) async {
 
   request.response.headers
       .set(HttpHeaders.contentTypeHeader, _contentTypeForPath(file.path));
+  request.response.headers.set(HttpHeaders.cacheControlHeader, 'no-cache');
   await file.openRead().pipe(request.response);
 }
 
