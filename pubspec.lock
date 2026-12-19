@@ -898,15 +898,6 @@ packages:
       url: "https://pub.flutter-io.cn"
     source: hosted
     version: "3.0.1"
-  media_scanner:
-    dependency: "direct main"
-    description:
-      path: "."
-      ref: HEAD
-      resolved-ref: efe757c4036ade9781d9b0c187e5d1ce2c48fe2d
-      url: "https://github.com/wukgdu/media_scanner.git"
-    source: git
-    version: "2.1.0"
   meta:
     dependency: transitive
     description:
