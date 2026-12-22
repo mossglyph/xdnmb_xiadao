@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:extended_image/extended_image.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:xdnmb_api/xdnmb_api.dart' hide Image;
@@ -12,6 +15,7 @@ import '../data/services/settings.dart';
 import '../routes/routes.dart';
 import '../utils/extensions.dart';
 import '../utils/image.dart';
+import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
 import '../widgets/dialog.dart';
@@ -20,21 +24,348 @@ import '../widgets/post.dart';
 import '../widgets/size.dart';
 import 'paint.dart';
 
-const Duration _overlayDuration = Duration(milliseconds: 300);
+const Duration _overlayDuration = Duration(milliseconds: 260);
+const Duration _scaleAnimationDuration = Duration(milliseconds: 220);
+
+/// 图片查看器的缩放适配模式
+enum ImageViewerFitMode {
+  /// 完整适应窗口（大图等比缩放完整显示，小图保持原尺寸不糊化）
+  fitScreen,
+
+  /// 物理像素 1:1 实际大小
+  actualSize,
+
+  /// 适应窗口宽度（长图阅读模式）
+  fitWidth,
+
+  /// 适应窗口高度（宽屏全景图阅读模式）
+  fitHeight,
+}
+
+/// 基于窗口尺寸与图片原始尺寸计算的缩放指标（纯函数，便于测试）
+@immutable
+class ImageViewerMetrics {
+  /// `BoxFit.scaleDown` 下 `totalScale == 1.0` 时的基础显示尺寸（逻辑像素）
+  final Size baseSize;
+
+  /// 原图 1:1 物理像素对应的 `totalScale`
+  final double actualScale;
+
+  /// 撑满窗口宽度对应的 `totalScale`
+  final double fitWidthScale;
+
+  /// 撑满窗口高度对应的 `totalScale`
+  final double fitHeightScale;
+
+  /// 允许的最大缩放倍率
+  final double maxScale;
+
+  /// 当前视口与图片组合的默认模式
+  final ImageViewerFitMode defaultMode;
+
+  const ImageViewerMetrics({
+    required this.baseSize,
+    required this.actualScale,
+    required this.fitWidthScale,
+    required this.fitHeightScale,
+    required this.maxScale,
+    required this.defaultMode,
+  });
+
+  static ImageViewerMetrics compute({
+    required Size viewportSize,
+    required Size imageSize,
+    double devicePixelRatio = 1.0,
+  }) {
+    final double vpW = max(viewportSize.width, 1.0);
+    final double vpH = max(viewportSize.height, 1.0);
+    final double imgW = max(imageSize.width, 1.0);
+    final double imgH = max(imageSize.height, 1.0);
+    final double dpr = max(devicePixelRatio, 1.0);
+
+    final FittedSizes fitted = applyBoxFit(
+      BoxFit.scaleDown,
+      Size(imgW, imgH),
+      Size(vpW, vpH),
+    );
+    final Size baseSize = Size(
+      max(fitted.destination.width, 1.0),
+      max(fitted.destination.height, 1.0),
+    );
+
+    final double rawFitWidthScale = max(vpW / baseSize.width, 1.0);
+    final double rawFitHeightScale = max(vpH / baseSize.height, 1.0);
+    final double logicalActualWidth = imgW / dpr;
+    final double rawActualScale = max(logicalActualWidth / baseSize.width, 1.0);
+
+    final double maxScale = max(
+      8.0,
+      max(
+        max(rawFitWidthScale, rawFitHeightScale) * 2.5,
+        rawActualScale * 4.0,
+      ),
+    ).clamp(8.0, 40.0);
+
+    final double fitWidthScale = rawFitWidthScale.clamp(1.0, maxScale);
+    final double fitHeightScale = rawFitHeightScale.clamp(1.0, maxScale);
+    final double actualScale = rawActualScale.clamp(1.0, maxScale);
+
+    // 仅在手机竖屏（紧凑窄屏 + 竖向视口）下对超长竖图自动启用“适应宽度”，
+    // 桌面端 / 平板 / 横屏等大屏默认始终完整适应窗口，避免撑满全宽导致无法浏览。
+    final bool isCompactPortrait =
+        AppResponsive.isCompactWidth(vpW) && vpH > vpW;
+    final bool isUltraLongPortrait =
+        imgH > vpH && (imgH / imgW) > (vpH / vpW) * 1.5;
+    final ImageViewerFitMode defaultMode =
+        (isCompactPortrait && isUltraLongPortrait)
+            ? ImageViewerFitMode.fitWidth
+            : ImageViewerFitMode.fitScreen;
+
+    return ImageViewerMetrics(
+      baseSize: baseSize,
+      actualScale: actualScale,
+      fitWidthScale: fitWidthScale,
+      fitHeightScale: fitHeightScale,
+      maxScale: maxScale,
+      defaultMode: defaultMode,
+    );
+  }
+
+  double scaleForMode(ImageViewerFitMode mode) {
+    switch (mode) {
+      case ImageViewerFitMode.fitScreen:
+        return 1.0;
+      case ImageViewerFitMode.actualSize:
+        return actualScale;
+      case ImageViewerFitMode.fitWidth:
+        return fitWidthScale;
+      case ImageViewerFitMode.fitHeight:
+        return fitHeightScale;
+    }
+  }
+
+  InitialAlignment alignmentForMode(
+    ImageViewerFitMode mode,
+    Size viewportSize,
+  ) {
+    final double scale = scaleForMode(mode);
+    final double scaledW = baseSize.width * scale;
+    final double scaledH = baseSize.height * scale;
+
+    switch (mode) {
+      case ImageViewerFitMode.fitScreen:
+        return InitialAlignment.center;
+      case ImageViewerFitMode.fitWidth:
+        return scaledH > viewportSize.height + 1.0
+            ? InitialAlignment.topCenter
+            : InitialAlignment.center;
+      case ImageViewerFitMode.fitHeight:
+        return scaledW > viewportSize.width + 1.0
+            ? InitialAlignment.centerLeft
+            : InitialAlignment.center;
+      case ImageViewerFitMode.actualSize:
+        if (scaledH > viewportSize.height + 1.0 &&
+            scaledW <= viewportSize.width + 1.0) {
+          return InitialAlignment.topCenter;
+        }
+        return InitialAlignment.center;
+    }
+  }
+
+  /// 双击缩放的目标倍率（尽量对齐到 1:1 清晰尺寸，同时保证明显的放大反馈）
+  double doubleTapTargetScale() {
+    if (actualScale > 1.35) {
+      return actualScale.clamp(1.5, min(maxScale, 4.0));
+    }
+    return 2.0.clamp(1.0, maxScale);
+  }
+}
+
+/// 在旋转（90° 整数倍）或水平镜像时对图像帧进行 GPU 变换，
+/// 使 [ExtendedImage] 获得真实交换后的宽高与 100% 屏幕坐标手势（平移/缩放/边界/侧滑退出）。
+class _TransformedImageKey {
+  final Object innerKey;
+  final int quarterTurns;
+  final bool mirror;
+  final ImageConfiguration configuration;
+
+  const _TransformedImageKey({
+    required this.innerKey,
+    required this.quarterTurns,
+    required this.mirror,
+    required this.configuration,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _TransformedImageKey &&
+          innerKey == other.innerKey &&
+          quarterTurns == other.quarterTurns &&
+          mirror == other.mirror;
+
+  @override
+  int get hashCode => Object.hash(innerKey, quarterTurns, mirror);
+}
+
+class _TransformedImageProvider extends ImageProvider<_TransformedImageKey> {
+  final ImageProvider<Object> provider;
+  final int quarterTurns;
+  final bool mirror;
+
+  _TransformedImageProvider({
+    required this.provider,
+    required int quarterTurns,
+    required this.mirror,
+  })  : quarterTurns = quarterTurns % 4,
+        assert(quarterTurns % 4 != 0 || mirror);
+
+  @override
+  Future<_TransformedImageKey> obtainKey(ImageConfiguration configuration) =>
+      provider.obtainKey(configuration).then(
+            (innerKey) => _TransformedImageKey(
+              innerKey: innerKey,
+              quarterTurns: quarterTurns,
+              mirror: mirror,
+              configuration: configuration,
+            ),
+          );
+
+  @override
+  ImageStreamCompleter loadImage(
+    _TransformedImageKey key,
+    ImageDecoderCallback decode,
+  ) =>
+      _TransformedImageStreamCompleter(
+        provider: provider,
+        configuration: key.configuration,
+        quarterTurns: quarterTurns,
+        mirror: mirror,
+      );
+}
+
+class _TransformedImageStreamCompleter extends ImageStreamCompleter {
+  static const double _maxTextureDimension = 4096.0;
+
+  final ImageProvider<Object> provider;
+  final ImageConfiguration configuration;
+  final int quarterTurns;
+  final bool mirror;
+
+  ImageStream? _sourceStream;
+  late final ImageStreamListener _listener;
+  bool _isListening = false;
+  int _generation = 0;
+
+  _TransformedImageStreamCompleter({
+    required this.provider,
+    required this.configuration,
+    required this.quarterTurns,
+    required this.mirror,
+  }) {
+    _listener = ImageStreamListener(
+      _onSourceImage,
+      onError: (Object exception, StackTrace? stackTrace) {
+        reportError(
+          context: ErrorDescription('transforming image frame'),
+          exception: exception,
+          stack: stackTrace,
+        );
+      },
+    );
+    addOnLastListenerRemovedCallback(_unsubscribe);
+    _subscribe();
+  }
+
+  void _subscribe() {
+    if (_isListening) return;
+    _sourceStream ??= provider.resolve(configuration);
+    _sourceStream!.addListener(_listener);
+    _isListening = true;
+  }
+
+  void _unsubscribe() {
+    if (!_isListening) return;
+    _generation++;
+    _sourceStream?.removeListener(_listener);
+    _isListening = false;
+  }
+
+  @override
+  void addListener(ImageStreamListener listener) {
+    _subscribe();
+    super.addListener(listener);
+  }
+
+  Future<void> _onSourceImage(ImageInfo info, bool synchronousCall) async {
+    final int token = ++_generation;
+    final ui.Image src = info.image;
+    final double srcW = src.width.toDouble();
+    final double srcH = src.height.toDouble();
+    final bool swapped = quarterTurns.isOdd;
+    final double rawDstW = swapped ? srcH : srcW;
+    final double rawDstH = swapped ? srcW : srcH;
+    final double maxDim = max(rawDstW, rawDstH);
+    final double downscale =
+        maxDim > _maxTextureDimension ? _maxTextureDimension / maxDim : 1.0;
+    final int dstW = max((rawDstW * downscale).round(), 1);
+    final int dstH = max((rawDstH * downscale).round(), 1);
+
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(recorder);
+    canvas.translate(dstW / 2.0, dstH / 2.0);
+    if (mirror) {
+      canvas.scale(-1.0, 1.0);
+    }
+    if (downscale != 1.0) {
+      canvas.scale(downscale, downscale);
+    }
+    if (quarterTurns != 0) {
+      canvas.rotate(quarterTurns * pi * 0.5);
+    }
+    canvas.drawImage(
+      src,
+      Offset(-srcW / 2.0, -srcH / 2.0),
+      Paint()..filterQuality = FilterQuality.medium,
+    );
+    final ui.Picture picture = recorder.endRecording();
+
+    try {
+      final ui.Image transformed = await picture.toImage(dstW, dstH);
+      if (!_isListening || token != _generation) {
+        transformed.dispose();
+        return;
+      }
+      setImage(
+        ImageInfo(
+          image: transformed,
+          scale: info.scale,
+          debugLabel: info.debugLabel,
+        ),
+      );
+    } catch (e, st) {
+      reportError(
+        context: ErrorDescription('rasterizing rotated/mirrored image'),
+        exception: e,
+        stack: st,
+      );
+    } finally {
+      picture.dispose();
+      info.dispose();
+    }
+  }
+}
 
 class _TopOverlay extends StatelessWidget {
   final PostBase post;
-
   final String? poUserHash;
+  final RxBool isShown;
 
-  final RxBool _isShown = (kIsWeb || GetPlatform.isDesktop).obs;
-
-  _TopOverlay(
-      // ignore: unused_element
-      {required this.post,
-      this.poUserHash});
-
-  void _toggle() => _isShown.value = !_isShown.value;
+  const _TopOverlay({
+    required this.post,
+    required this.isShown,
+    this.poUserHash,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +376,7 @@ class _TopOverlay extends StatelessWidget {
         () => AnimatedPositioned(
           left: 0.0,
           right: 0.0,
-          top: _isShown.value
+          top: isShown.value
               ? 0.0
               : size.height <= 0.0
                   ? -10000.0
@@ -80,94 +411,292 @@ class _TopOverlay extends StatelessWidget {
 }
 
 class _BottomOverlay extends StatelessWidget {
-  final GlobalKey<_ImageState> imageKey;
-
+  final RxBool isShown;
+  final ValueListenable<double> scaleListenable;
+  final ValueListenable<ImageViewerFitMode?> fitModeListenable;
+  final ValueListenable<bool> mirrorListenable;
   final Uint8List? imageData;
-
   final bool isPainted;
-
   final bool canReturnImageData;
+  final Size viewportSize;
+  final VoidCallback onBack;
+  final VoidCallback onZoomIn;
+  final VoidCallback onZoomOut;
+  final ValueChanged<ImageViewerFitMode> onSelectFitMode;
+  final VoidCallback onRotate;
+  final VoidCallback onToggleMirror;
+  final VoidCallback onPaint;
+  final VoidCallback onSaveImage;
+  final VoidCallback onOpenMoreMenu;
 
-  final VoidCallback hideOverlay;
+  const _BottomOverlay({
+    required this.isShown,
+    required this.scaleListenable,
+    required this.fitModeListenable,
+    required this.mirrorListenable,
+    required this.imageData,
+    required this.isPainted,
+    required this.canReturnImageData,
+    required this.viewportSize,
+    required this.onBack,
+    required this.onZoomIn,
+    required this.onZoomOut,
+    required this.onSelectFitMode,
+    required this.onRotate,
+    required this.onToggleMirror,
+    required this.onPaint,
+    required this.onSaveImage,
+    required this.onOpenMoreMenu,
+  });
 
-  final VoidCallback paint;
+  Widget _modeButton({
+    required ImageViewerFitMode mode,
+    required ImageViewerFitMode? activeMode,
+    required String tooltip,
+    required Widget icon,
+  }) {
+    final bool selected = activeMode == mode;
+    final Color fg = selected ? Colors.white : AppTheme.colorDark;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: selected ? Colors.white.withValues(alpha: 0.18) : Colors.transparent,
+        borderRadius: BorderRadius.circular(8.0),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8.0),
+          onTap: () => onSelectFitMode(mode),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9.0, vertical: 8.0),
+            child: IconTheme.merge(
+              data: IconThemeData(color: fg, size: 20.0),
+              child: DefaultTextStyle.merge(
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 13.0,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
+                child: icon,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-  final VoidCallback saveImage;
+  Widget _zoomBadge() {
+    return ValueListenableBuilder<double>(
+      valueListenable: scaleListenable,
+      builder: (context, scale, _) {
+        final int percent = (scale * 100).round();
+        return Tooltip(
+          message: '点击重置为适应窗口 (0)',
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8.0),
+            onTap: () => onSelectFitMode(ImageViewerFitMode.fitScreen),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 6.0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 46.0),
+                child: Text(
+                  '$percent%',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: AppTheme.colorDark,
+                    fontSize: 13.0,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
 
-  final Size size;
+  Widget _divider() => Container(
+        width: 1.0,
+        height: 20.0,
+        margin: const EdgeInsets.symmetric(horizontal: 4.0),
+        color: Colors.white24,
+      );
 
-  final RxBool _isShown = (kIsWeb || GetPlatform.isDesktop).obs;
+  Widget _buildWideToolbar(double bottomPadding) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 16.0 + bottomPadding),
+      child: Center(
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xCC1E1E1E),
+            borderRadius: BorderRadius.circular(14.0),
+            border: Border.all(color: Colors.white12),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black45,
+                blurRadius: 16.0,
+                offset: Offset(0, 4),
+              ),
+            ],
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 4.0),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: '返回 (Esc)',
+                  onPressed: onBack,
+                  icon: Icon(Icons.arrow_back, color: AppTheme.colorDark),
+                ),
+                _divider(),
+                IconButton(
+                  tooltip: '缩小 (-)',
+                  onPressed: onZoomOut,
+                  icon: Icon(Icons.zoom_out, color: AppTheme.colorDark),
+                ),
+                _zoomBadge(),
+                IconButton(
+                  tooltip: '放大 (+)',
+                  onPressed: onZoomIn,
+                  icon: Icon(Icons.zoom_in, color: AppTheme.colorDark),
+                ),
+                _divider(),
+                ValueListenableBuilder<ImageViewerFitMode?>(
+                  valueListenable: fitModeListenable,
+                  builder: (context, activeMode, _) => Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _modeButton(
+                        mode: ImageViewerFitMode.fitScreen,
+                        activeMode: activeMode,
+                        tooltip: '适应窗口 (0)',
+                        icon: const Icon(Icons.fit_screen),
+                      ),
+                      const SizedBox(width: 2.0),
+                      _modeButton(
+                        mode: ImageViewerFitMode.actualSize,
+                        activeMode: activeMode,
+                        tooltip: '原图 1:1 (1)',
+                        icon: const Text('1:1'),
+                      ),
+                      const SizedBox(width: 2.0),
+                      _modeButton(
+                        mode: ImageViewerFitMode.fitWidth,
+                        activeMode: activeMode,
+                        tooltip: '适应宽度 (W)',
+                        icon: const Icon(Icons.swap_horiz),
+                      ),
+                      const SizedBox(width: 2.0),
+                      _modeButton(
+                        mode: ImageViewerFitMode.fitHeight,
+                        activeMode: activeMode,
+                        tooltip: '适应高度 (H)',
+                        icon: const Icon(Icons.swap_vert),
+                      ),
+                    ],
+                  ),
+                ),
+                _divider(),
+                IconButton(
+                  tooltip: '旋转 (R)',
+                  onPressed: onRotate,
+                  icon: Icon(Icons.rotate_right, color: AppTheme.colorDark),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: mirrorListenable,
+                  builder: (context, isMirrored, _) => IconButton(
+                    tooltip: '镜像 (M)',
+                    onPressed: onToggleMirror,
+                    icon: Icon(
+                      Icons.flip,
+                      color: isMirrored ? Colors.white : AppTheme.colorDark,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: '涂鸦',
+                  onPressed: onPaint,
+                  icon: Icon(Icons.brush, color: AppTheme.colorDark),
+                ),
+                IconButton(
+                  tooltip: '保存 (Ctrl+S)',
+                  onPressed: onSaveImage,
+                  icon: Icon(Icons.save_alt, color: AppTheme.colorDark),
+                ),
+                if (isPainted && canReturnImageData && imageData != null)
+                  IconButton(
+                    tooltip: '应用涂鸦',
+                    onPressed: () {
+                      Get.back<Uint8List>(result: imageData);
+                    },
+                    icon: Icon(Icons.check, color: AppTheme.colorDark),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-  _BottomOverlay(
-      // ignore: unused_element
-      {required this.imageKey,
-      this.imageData,
-      required this.isPainted,
-      this.canReturnImageData = false,
-      required this.hideOverlay,
-      required this.paint,
-      required this.saveImage,
-      required this.size});
-
-  void _toggle() => _isShown.value = !_isShown.value;
-
-  @override
-  Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.paddingOf(context).bottom;
-
+  Widget _buildCompactToolbar(double bottomPadding) {
     final Widget row = Row(
       mainAxisAlignment: MainAxisAlignment.spaceAround,
       children: [
         Flexible(
           child: BackButton(
-            onPressed: () {
-              hideOverlay();
-              Get.maybePop();
-            },
+            onPressed: onBack,
             color: AppTheme.colorDark,
           ),
         ),
         Flexible(
           child: IconButton(
-            onPressed: () {
-              final halfSize = size * 0.5;
-              imageKey.currentState
-                  ?._animateScaleUp(halfSize.width, halfSize.height);
-            },
+            tooltip: '放大',
+            onPressed: onZoomIn,
             icon: Icon(Icons.zoom_in, color: AppTheme.colorDark),
           ),
         ),
         Flexible(
           child: IconButton(
-            onPressed: () {
-              final halfSize = size * 0.5;
-              imageKey.currentState
-                  ?._animateScaleDown(halfSize.width, halfSize.height);
-            },
+            tooltip: '缩小',
+            onPressed: onZoomOut,
             icon: Icon(Icons.zoom_out, color: AppTheme.colorDark),
           ),
         ),
         Flexible(
           child: IconButton(
-            onPressed: imageKey.currentState?._rotate,
+            tooltip: '缩放模式与更多',
+            onPressed: onOpenMoreMenu,
+            icon: Icon(Icons.aspect_ratio, color: AppTheme.colorDark),
+          ),
+        ),
+        Flexible(
+          child: IconButton(
+            tooltip: '旋转',
+            onPressed: onRotate,
             icon: Icon(Icons.rotate_right, color: AppTheme.colorDark),
           ),
         ),
         Flexible(
           child: IconButton(
-            onPressed: paint,
+            tooltip: '涂鸦',
+            onPressed: onPaint,
             icon: Icon(Icons.brush, color: AppTheme.colorDark),
           ),
         ),
         Flexible(
           child: IconButton(
-            onPressed: saveImage,
+            tooltip: '保存',
+            onPressed: onSaveImage,
             icon: Icon(Icons.save_alt, color: AppTheme.colorDark),
           ),
         ),
         if (isPainted && canReturnImageData && imageData != null)
           Flexible(
             child: IconButton(
+              tooltip: '应用涂鸦',
               onPressed: () {
                 Get.back<Uint8List>(result: imageData);
               },
@@ -177,12 +706,28 @@ class _BottomOverlay extends StatelessWidget {
       ],
     );
 
+    return ColoredBox(
+      color: AppTheme.overlayBackgroundColor,
+      child: bottomPadding > 0.0
+          ? Padding(
+              padding: EdgeInsets.only(bottom: bottomPadding),
+              child: row,
+            )
+          : row,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomPadding = MediaQuery.paddingOf(context).bottom;
+    final bool isWide = !AppResponsive.isCompactWidth(viewportSize.width);
+
     return ChildSizeNotifier(
       builder: (context, size, child) => Obx(
         () => AnimatedPositioned(
           left: 0.0,
           right: 0.0,
-          bottom: _isShown.value
+          bottom: isShown.value
               ? 0.0
               : size.height <= 0.0
                   ? -10000.0
@@ -192,45 +737,53 @@ class _BottomOverlay extends StatelessWidget {
           child: child!,
         ),
       ),
-      child: ColoredBox(
-        color: AppTheme.overlayBackgroundColor,
-        child: bottomPadding > 0.0
-            ? Padding(
-                padding: EdgeInsets.only(bottom: bottomPadding), child: row)
-            : row,
-      ),
+      child: isWide
+          ? _buildWideToolbar(bottomPadding)
+          : _buildCompactToolbar(bottomPadding),
     );
   }
 }
 
 class _ImageDialog extends StatelessWidget {
-  final bool fixWidth;
-
-  final bool fixHeight;
-
+  final ImageViewerFitMode? activeFitMode;
   final VoidCallback saveImage;
-
   final VoidCallback paint;
-
+  final VoidCallback rotate;
   final VoidCallback mirror;
+  final ValueChanged<ImageViewerFitMode> selectFitMode;
 
-  final VoidCallback setFixWidth;
+  const _ImageDialog({
+    required this.activeFitMode,
+    required this.saveImage,
+    required this.paint,
+    required this.rotate,
+    required this.mirror,
+    required this.selectFitMode,
+  });
 
-  final VoidCallback setFixHeight;
-
-  final VoidCallback cancelFixWidthOrHeight;
-
-  const _ImageDialog(
-      // ignore: unused_element
-      {required this.fixWidth,
-      required this.fixHeight,
-      required this.saveImage,
-      required this.paint,
-      required this.mirror,
-      required this.setFixWidth,
-      required this.setFixHeight,
-      required this.cancelFixWidthOrHeight})
-      : assert(!(fixWidth && fixHeight));
+  Widget _modeOption(
+    BuildContext context, {
+    required ImageViewerFitMode mode,
+    required String label,
+    required String toast,
+  }) {
+    final textStyle = Theme.of(context).textTheme.titleMedium;
+    final bool selected = activeFitMode == mode;
+    return SimpleDialogOption(
+      onPressed: () {
+        selectFitMode(mode);
+        showToast(toast);
+        Get.back();
+      },
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: textStyle),
+          if (selected) const Icon(Icons.check, size: 18.0),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -254,727 +807,394 @@ class _ImageDialog extends StatelessWidget {
         ),
         SimpleDialogOption(
           onPressed: () {
+            rotate();
+            Get.back();
+          },
+          child: Text('旋转', style: textStyle),
+        ),
+        SimpleDialogOption(
+          onPressed: () {
             mirror();
             Get.back();
           },
           child: Text('镜像', style: textStyle),
         ),
-        if (!fixWidth)
-          SimpleDialogOption(
-            onPressed: () {
-              setFixWidth();
-              showToast('进入适应宽度模式');
-
-              Get.back();
-            },
-            child: Text('适应宽度', style: textStyle),
-          )
-        else
-          SimpleDialogOption(
-            onPressed: () {
-              cancelFixWidthOrHeight();
-              showToast('退出适应宽度模式');
-
-              Get.back();
-            },
-            child: Text('取消适应宽度', style: textStyle),
-          ),
-        if (!fixHeight)
-          SimpleDialogOption(
-            onPressed: () {
-              setFixHeight();
-              showToast('进入适应高度模式');
-
-              Get.back();
-            },
-            child: Text('适应高度', style: textStyle),
-          )
-        else
-          SimpleDialogOption(
-            onPressed: () {
-              cancelFixWidthOrHeight();
-              showToast('退出适应高度模式');
-
-              Get.back();
-            },
-            child: Text('取消适应高度', style: textStyle),
-          ),
+        const Divider(height: 1.0),
+        _modeOption(
+          context,
+          mode: ImageViewerFitMode.fitScreen,
+          label: '适应窗口',
+          toast: '已切换为适应窗口',
+        ),
+        _modeOption(
+          context,
+          mode: ImageViewerFitMode.actualSize,
+          label: '原图 1:1',
+          toast: '已切换为原图 1:1',
+        ),
+        _modeOption(
+          context,
+          mode: ImageViewerFitMode.fitWidth,
+          label: '适应宽度',
+          toast: '已切换为适应宽度',
+        ),
+        _modeOption(
+          context,
+          mode: ImageViewerFitMode.fitHeight,
+          label: '适应高度',
+          toast: '已切换为适应高度',
+        ),
       ],
     );
   }
 }
 
-class _Image<T extends Object> extends StatefulWidget {
+class _ExtendedImageCanvas extends StatefulWidget {
   final UniqueKey heroTag;
+  final bool enableHero;
+  final ImageProvider<Object> provider;
+  final Size viewportSize;
+  final int initialQuarterTurns;
+  final bool initialMirror;
+  final bool enableSlideOutPage;
+  final ValueNotifier<double>? scaleNotifier;
+  final ValueNotifier<ImageViewerFitMode?>? fitModeNotifier;
+  final ValueNotifier<bool>? mirrorNotifier;
 
-  final ImageProvider<T> provider;
-
-  /// 设置背景透明度，参数是透明度（0.0 到 1.0）
-  final ValueChanged<double> onOpacity;
-
-  final VoidCallback hideOverlay;
-
-  final bool canShowDialog;
-
-  final VoidCallback? paint;
-
-  final VoidCallback? saveImage;
-
-  final Size size;
-
-  final int quarterTurns;
-
-  final bool mirror;
-
-  const _Image(
-      {super.key,
-      required this.heroTag,
-      required this.provider,
-      required this.onOpacity,
-      required this.hideOverlay,
-      this.canShowDialog = false,
-      this.paint,
-      this.saveImage,
-      required this.size,
-      int quarterTurns = 0,
-      this.mirror = false})
-      : assert(!canShowDialog || (paint != null && saveImage != null)),
-        quarterTurns = quarterTurns % 4;
+  const _ExtendedImageCanvas({
+    super.key,
+    required this.heroTag,
+    required this.provider,
+    required this.viewportSize,
+    this.enableHero = true,
+    this.initialQuarterTurns = 0,
+    this.initialMirror = false,
+    this.enableSlideOutPage = true,
+    this.scaleNotifier,
+    this.fitModeNotifier,
+    this.mirrorNotifier,
+  });
 
   @override
-  State<_Image> createState() => _ImageState();
+  State<_ExtendedImageCanvas> createState() => _ExtendedImageCanvasState();
 }
 
-class _ImageState extends State<_Image>
-    with SingleTickerProviderStateMixin<_Image> {
-  static const double _disposeScale = 1.1;
-
-  static const double _opacityDistance = 500.0;
-
-  static const double _fixedMinScale = 0.9;
-
-  static const double _fixedMaxScale = _disposeScale;
-
-  static const double _translationLimit = 70.0;
-
-  final TransformationController _transformationController =
-      TransformationController();
-
-  Animation<Matrix4>? _animation;
-
-  late final AnimationController _animationController;
-
-  late final double _disposeLimit;
-
-  late final double _disposeDistanceFactor;
-
-  int _quarterTurns = 0;
-
-  late final RxBool _mirror;
-
-  Offset? _doubleTapPosition;
-
-  bool _toScaleUp = true;
-
-  double? _scale;
-
-  Offset? _initialPosition;
-
-  Offset? _currentPosition;
-
-  Offset? _positionDelta;
-
-  late ImageStream _imageStream;
-
-  late ImageStreamListener _imageStreamListener;
-
-  bool _fixWidth = false;
-
-  bool _fixHeight = false;
-
-  bool _isLimitMovement = false;
-
-  int? _width;
-
-  int? _height;
-
-  bool _isConstrained = true;
-
-  void _onAnimate() {
-    if (_animation != null) {
-      _transformationController.value = _animation!.value;
-    }
-
-    if (!_animationController.isAnimating) {
-      _animation?.removeListener(_onAnimate);
-      _animation = null;
-      _animationController.reset();
-    }
-  }
-
-  void _animateScaleUp(double x, double y) {
-    if (!_animationController.isAnimating) {
-      _animationController.reset();
-      final translation = _transformationController.value.getTranslation();
-      final scale = _transformationController.value.getMaxScaleOnAxis();
-
-      _animation = Matrix4Tween(
-        begin: _transformationController.value,
-        end: _transformationController.value.clone()
-          ..rotateZ(-pi * 0.5 * _quarterTurns)
-          ..translate(
-              (-x + translation.x) / scale, (-y + translation.y) / scale)
-          ..scale(2.0, 2.0)
-          ..rotateZ(pi * 0.5 * _quarterTurns),
-      ).animate(_animationController);
-      _animation!.addListener(_onAnimate);
-      _animationController.forward();
-
-      _isLimitMovement = false;
-    }
-  }
-
-  void _animateScaleDown(double x, double y) {
-    if (!_animationController.isAnimating) {
-      _animationController.reset();
-      final translation = _transformationController.value.getTranslation();
-      final scale = _transformationController.value.getMaxScaleOnAxis();
-
-      _animation = Matrix4Tween(
-        begin: _transformationController.value,
-        end: _transformationController.value.clone()
-          ..rotateZ(-pi * 0.5 * _quarterTurns)
-          ..translate((x - translation.x) / (scale * 2.0),
-              (y - translation.y) / (scale * 2.0))
-          ..scale(0.5, 0.5)
-          ..rotateZ(pi * 0.5 * _quarterTurns),
-      ).animate(_animationController);
-      _animation!.addListener(_onAnimate);
-      _animationController.forward();
-
-      _isLimitMovement = false;
-    }
-  }
-
-  void _stopAnimate() {
-    _animationController.stop();
-    _animation?.removeListener(_onAnimate);
-    _animation = null;
-    _animationController.reset();
-  }
-
-  void _rotate() {
-    if (!_animationController.isAnimating) {
-      _animationController.reset();
-      final size = widget.size * 0.5;
-      final translation = _transformationController.value.getTranslation();
-      final scale = _transformationController.value.getMaxScaleOnAxis();
-
-      _transformationController.value = _transformationController.value.clone()
-        ..rotateZ(-pi * 0.5 * _quarterTurns)
-        ..translate((size.width - translation.x) / scale,
-            (size.height - translation.y) / scale)
-        ..rotateZ(pi * 0.5)
-        ..translate((-size.width + translation.x) / scale,
-            (-size.height + translation.y) / scale)
-        ..rotateZ(pi * 0.5 * _quarterTurns);
-      _quarterTurns++;
-
-      _isLimitMovement = false;
-    }
-  }
-
-  void _wheelZoom(double x, double y, double scrollDeltaY) {
-    if (_animationController.isAnimating) {
-      _stopAnimate();
-    }
-    final translation = _transformationController.value.getTranslation();
-    final scale = _transformationController.value.getMaxScaleOnAxis();
-    final rawFactor = scrollDeltaY < 0 ? 1.18 : (1.0 / 1.18);
-    final nextScale = (scale * rawFactor).clamp(1.0, 25.0);
-    final factor = nextScale / scale;
-    if ((factor - 1.0).abs() < 1e-4) return;
-
-    _transformationController.value = _transformationController.value.clone()
-      ..rotateZ(-pi * 0.5 * _quarterTurns)
-      ..translate(
-        (1.0 - factor) * (x - translation.x) / scale,
-        (1.0 - factor) * (y - translation.y) / scale,
-      )
-      ..scale(factor, factor)
-      ..rotateZ(pi * 0.5 * _quarterTurns);
-    _toScaleUp = nextScale < 1.5;
-    _isLimitMovement = false;
-  }
-
-  void _resetPosition() {
-    _scale = null;
-    _initialPosition = null;
-    _currentPosition = null;
-    _positionDelta = null;
-  }
-
-  void _setOpacity({double? opacity, Size? bodySize, Size? imageSize}) {
-    if (opacity != null) {
-      widget.onOpacity(opacity);
-      return;
-    }
-
-    double? distance;
-    if (_fixWidth && _isLimitMovement) {
-      final translation = _transformationController.value.getTranslation();
-
-      if (_isConstrained || translation.y >= 0) {
-        distance = translation.y.abs();
-      } else if (bodySize != null && imageSize != null) {
-        final distance_ = -translation.y - (imageSize.height - bodySize.height);
-        distance = distance_ > 0 ? distance_ : null;
-      }
-    } else if (_fixHeight && _isLimitMovement) {
-      final translation = _transformationController.value.getTranslation();
-
-      if (_isConstrained || translation.x >= 0) {
-        distance = translation.x.abs();
-      } else if (bodySize != null && imageSize != null) {
-        final distance_ = -translation.x - (imageSize.width - bodySize.width);
-        distance = distance_ > 0 ? distance_ : null;
-      }
-    } else if (_positionDelta != null) {
-      distance = _positionDelta!.distance;
-    }
-
-    if (distance != null) {
-      widget.onOpacity(1.0 - (distance / _opacityDistance).clamp(0.0, 1.0));
-    } else {
-      widget.onOpacity(1.0);
-    }
-  }
-
-  void _clampTranslation(Size bodySize, Size? imageSize) {
-    final scale = _transformationController.value.getMaxScaleOnAxis();
-    final translation = _transformationController.value.getTranslation();
-
-    if (_width != null && _height != null) {
-      final ratio =
-          min(min(bodySize.width / _width!, bodySize.height / _height!), 1.0);
-      final width = imageSize?.width ?? _width! * ratio;
-      final height = imageSize?.height ?? _height! * ratio;
-
-      // 图片两边离屏幕边缘的空白距离
-      final horizontal = max((bodySize.width - width) * 0.5, 0.0);
-      final vertical = max((bodySize.height - height) * 0.5, 0.0);
-
-      // 本质是围绕屏幕左上角顺时针旋转
-      switch (_quarterTurns % 4) {
-        case 0:
-          translation.x = min(translation.x,
-              bodySize.width - horizontal * scale - _translationLimit);
-          translation.x = max(translation.x,
-              -((width + horizontal) * scale - _translationLimit));
-          translation.y = min(translation.y,
-              bodySize.height - vertical * scale - _translationLimit);
-          translation.y = max(translation.y,
-              -((height + vertical) * scale - _translationLimit));
-
-          break;
-        case 1:
-          translation.x = min(translation.x,
-              bodySize.width + (height + vertical) * scale - _translationLimit);
-          translation.x =
-              max(translation.x, vertical * scale + _translationLimit);
-          translation.y = min(translation.y,
-              bodySize.height - horizontal * scale - _translationLimit);
-          translation.y = max(translation.y,
-              -((width + horizontal) * scale - _translationLimit));
-
-          break;
-        case 2:
-          translation.x = min(
-              translation.x,
-              bodySize.width +
-                  (width + horizontal) * scale -
-                  _translationLimit);
-          translation.x =
-              max(translation.x, horizontal * scale + _translationLimit);
-          translation.y = min(
-              translation.y,
-              bodySize.height +
-                  (height + vertical) * scale -
-                  _translationLimit);
-          translation.y =
-              max(translation.y, vertical * scale + _translationLimit);
-
-          break;
-        case 3:
-          translation.x = min(translation.x,
-              bodySize.width - vertical * scale - _translationLimit);
-          translation.x = max(translation.x,
-              -((height + vertical) * scale - _translationLimit));
-          translation.y = min(
-              translation.y,
-              bodySize.height +
-                  (width + horizontal) * scale -
-                  _translationLimit);
-          translation.y =
-              max(translation.y, horizontal * scale + _translationLimit);
-
-          break;
-      }
-
-      _transformationController.value.setTranslation(translation);
-    }
-  }
-
-  void _onDoubleTapDown(TapDownDetails details, double topPadding) =>
-      _doubleTapPosition = details.globalPosition - Offset(0, topPadding);
-
-  void _onDoubleTap() {
-    if (_doubleTapPosition != null && !_animationController.isAnimating) {
-      widget.hideOverlay();
-
-      if (_toScaleUp) {
-        _animateScaleUp(_doubleTapPosition!.dx, _doubleTapPosition!.dy);
-        _toScaleUp = false;
-      } else {
-        _animateScaleDown(_doubleTapPosition!.dx, _doubleTapPosition!.dy);
-        _toScaleUp = true;
-      }
-    }
-  }
-
-  void _onInteractionStart(ScaleStartDetails details) {
-    widget.hideOverlay();
-
-    if (_animationController.isAnimating) {
-      _stopAnimate();
-    }
-
-    if (details.pointerCount == 1) {
-      _scale = _transformationController.value.getMaxScaleOnAxis();
-      _initialPosition = details.focalPoint;
-      _currentPosition = _initialPosition;
-
-      if (_scale! > _fixedMinScale && _scale! < _fixedMaxScale) {
-        if (_quarterTurns % 4 == 0) {
-          if (_fixWidth && !_isLimitMovement) {
-            _isLimitMovement = true;
-            _transformationController.value.setTranslation(
-                _transformationController.value.getTranslation()..x = 0);
-          } else if (_fixHeight && !_isLimitMovement) {
-            _isLimitMovement = true;
-            _transformationController.value.setTranslation(
-                _transformationController.value.getTranslation()..y = 0);
-          }
-        }
-      } else {
-        _isLimitMovement = false;
-      }
-    } else {
-      _resetPosition();
-    }
-
-    _setOpacity(opacity: 1.0);
-  }
-
-  void _onInteractionUpdate(
-      ScaleUpdateDetails details, Size bodySize, Size? imageSize) {
-    if (mounted &&
-        details.pointerCount == 1 &&
-        _scale != null &&
-        _initialPosition != null &&
-        _currentPosition != null) {
-      final positionDelta = details.focalPoint - _currentPosition!;
-      // 适应宽度限制水平移动
-      double dx =
-          ((_isLimitMovement && _fixWidth) ? 0.0 : positionDelta.dx) / _scale!;
-      // 适应高度限制垂直移动
-      double dy =
-          ((_isLimitMovement && _fixHeight) ? 0.0 : positionDelta.dy) / _scale!;
-
-      switch (_quarterTurns % 4) {
-        case 1:
-          final x = dx;
-          dx = dy;
-          dy = -x;
-          break;
-        case 2:
-          dx = -dx;
-          dy = -dy;
-          break;
-        case 3:
-          final x = dx;
-          dx = -dy;
-          dy = x;
-          break;
-      }
-
-      setState(() {
-        _positionDelta = details.focalPoint - _initialPosition!;
-        _currentPosition = details.focalPoint;
-        _transformationController.value.translate(dx, dy);
-        _clampTranslation(bodySize, imageSize);
-        if (_scale! < _disposeScale) {
-          _setOpacity(bodySize: bodySize, imageSize: imageSize);
-        }
-      });
-    }
-  }
-
-  void _onInteractionEnd(
-      ScaleEndDetails details, Size bodySize, Size? imageSize) {
-    if (_scale != null && _positionDelta != null && _scale! < _disposeScale) {
-      if (_fixWidth &&
-          _isLimitMovement &&
-          !_isConstrained &&
-          imageSize != null) {
-        final translation = _transformationController.value.getTranslation();
-        final disposeDistance =
-            (bodySize.height - _translationLimit) * _disposeDistanceFactor;
-
-        if (translation.y >= disposeDistance ||
-            (translation.y < 0 &&
-                -translation.y - (imageSize.height - bodySize.height) >=
-                    disposeDistance)) {
-          Get.maybePop();
-        }
-      } else if (_fixHeight &&
-          _isLimitMovement &&
-          !_isConstrained &&
-          imageSize != null) {
-        final translation = _transformationController.value.getTranslation();
-        final disposeDistance =
-            (bodySize.width - _translationLimit) * _disposeDistanceFactor;
-
-        if (translation.x >= disposeDistance ||
-            (translation.x < 0 &&
-                -translation.x - (imageSize.width - bodySize.width) >=
-                    disposeDistance)) {
-          Get.maybePop();
-        }
-      } else if (_positionDelta!.dx.abs() >= _disposeLimit ||
-          _positionDelta!.dy.abs() >= _disposeLimit) {
-        Get.maybePop();
-      } else {
-        _resetPosition();
-        _setOpacity(opacity: 1.0);
-      }
-    } else {
-      _resetPosition();
-      _setOpacity(opacity: 1.0);
-    }
-  }
-
-  void _updateImage(ImageInfo image, bool synchronousCall) {
-    if (mounted) {
-      setState(() {
-        if (widget.quarterTurns % 2 == 0) {
-          _width = image.image.width;
-          _height = image.image.height;
-        } else {
-          _width = image.image.height;
-          _height = image.image.width;
-        }
-
-        // 过长的图片自动设置适应宽度
-        if (_height! > widget.size.height &&
-            _height! / _width! > widget.size.height / widget.size.width * 1.5) {
-          _fixWidth = true;
-        }
-      });
-    }
-
-    image.dispose();
-  }
-
-  void _resetImage() {
-    if (_animationController.isAnimating) {
-      _stopAnimate();
-    }
-    _transformationController.value = identityMatrix;
-    _quarterTurns = 0;
-    _toScaleUp = true;
-    _resetPosition();
-    _setOpacity(opacity: 1.0);
-  }
-
-  void _setFixWidth() {
-    if (mounted) {
-      setState(() {
-        _fixWidth = true;
-        _fixHeight = false;
-        _isLimitMovement = true;
-
-        _resetImage();
-      });
-    }
-  }
-
-  void _setFixHeight() {
-    if (mounted) {
-      setState(() {
-        _fixWidth = false;
-        _fixHeight = true;
-        _isLimitMovement = true;
-
-        _resetImage();
-      });
-    }
-  }
-
-  void _cancelFixWidthOrHeight() {
-    if (mounted) {
-      setState(() {
-        _fixWidth = false;
-        _fixHeight = false;
-        _isLimitMovement = false;
-
-        _resetImage();
-      });
-    }
-  }
+class _ExtendedImageCanvasState extends State<_ExtendedImageCanvas>
+    with SingleTickerProviderStateMixin {
+  final GlobalKey<ExtendedImageGestureState> _gestureKey = GlobalKey();
+  late final AnimationController _scaleAnimationController;
+  Animation<double>? _scaleAnimation;
+  VoidCallback? _scaleAnimationListener;
+
+  late int _quarterTurns;
+  late bool _mirror;
+  ImageViewerFitMode? _selectedFitMode;
+  ImageViewerMetrics? _lastMetrics;
 
   @override
   void initState() {
     super.initState();
-
-    _mirror = widget.mirror.obs;
-
-    final settings = SettingsService.to;
-
-    _animationController = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 300));
-    _disposeLimit = settings.imageDisposeDistance.toDouble();
-    _disposeDistanceFactor = settings.fixedImageDisposeRatio;
-
-    _imageStream = widget.provider.resolve(const ImageConfiguration());
-    _imageStreamListener = ImageStreamListener(_updateImage);
-    _imageStream.addListener(_imageStreamListener);
+    _quarterTurns = widget.initialQuarterTurns % 4;
+    _mirror = widget.initialMirror;
+    _syncNotifier(widget.mirrorNotifier, _mirror);
+    _scaleAnimationController = AnimationController(
+      vsync: this,
+      duration: _scaleAnimationDuration,
+    );
   }
 
   @override
-  void didUpdateWidget(covariant _Image<Object> oldWidget) {
+  void didUpdateWidget(covariant _ExtendedImageCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
-
     if (widget.provider != oldWidget.provider) {
-      final oldImageStream = _imageStream;
-      _imageStream = widget.provider.resolve(const ImageConfiguration());
-      if (_imageStream.key != oldImageStream.key) {
-        oldImageStream.removeListener(_imageStreamListener);
-        _imageStream.addListener(_imageStreamListener);
-      }
+      _selectedFitMode = null;
+      _lastMetrics = null;
     }
   }
 
   @override
   void dispose() {
-    _stopAnimate();
-
-    _transformationController.dispose();
-    _animationController.dispose();
-
-    _imageStream.removeListener(_imageStreamListener);
-
+    _stopScaleAnimation();
+    _scaleAnimationController.dispose();
     super.dispose();
+  }
+
+  void _syncNotifier<T>(ValueNotifier<T>? notifier, T value) {
+    if (notifier == null || notifier.value == value) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && notifier.value != value) {
+          notifier.value = value;
+        }
+      });
+    } else {
+      notifier.value = value;
+    }
+  }
+
+  void _stopScaleAnimation() {
+    if (_scaleAnimationListener != null) {
+      _scaleAnimation?.removeListener(_scaleAnimationListener!);
+      _scaleAnimationListener = null;
+    }
+    _scaleAnimation = null;
+    if (_scaleAnimationController.isAnimating) {
+      _scaleAnimationController.stop();
+    }
+    _scaleAnimationController.reset();
+  }
+
+  Offset _globalViewportCenter() {
+    final RenderBox? box = context.findRenderObject() as RenderBox?;
+    if (box != null && box.hasSize) {
+      return box.localToGlobal(box.size.center(Offset.zero));
+    }
+    return Offset(
+      widget.viewportSize.width * 0.5,
+      widget.viewportSize.height * 0.5,
+    );
+  }
+
+  void _animateScale({
+    required ExtendedImageGestureState state,
+    required double targetScale,
+    required Offset focalPoint,
+  }) {
+    final double begin = state.gestureDetails?.totalScale ?? 1.0;
+    final double maxScale =
+        state.imageGestureConfig?.maxScale ?? _lastMetrics?.maxScale ?? 8.0;
+    final double minScale = state.imageGestureConfig?.minScale ?? 1.0;
+    final double end = targetScale.clamp(minScale, maxScale);
+    if ((end - begin).abs() < 0.005) {
+      return;
+    }
+
+    _stopScaleAnimation();
+    final CurvedAnimation curved = CurvedAnimation(
+      parent: _scaleAnimationController,
+      curve: Curves.easeOutCubic,
+    );
+    _scaleAnimation = Tween<double>(begin: begin, end: end).animate(curved);
+    _scaleAnimationListener = () {
+      final double? value = _scaleAnimation?.value;
+      if (value != null && state.mounted) {
+        state.handleDoubleTap(scale: value, doubleTapPosition: focalPoint);
+      }
+    };
+    _scaleAnimation!.addListener(_scaleAnimationListener!);
+    _scaleAnimationController.forward();
+  }
+
+  void _onDoubleTap(ExtendedImageGestureState state) {
+    final double current = state.gestureDetails?.totalScale ?? 1.0;
+    final Offset focalPoint =
+        state.pointerDownPosition ?? _globalViewportCenter();
+    if (current > 1.05) {
+      _selectedFitMode = ImageViewerFitMode.fitScreen;
+      _syncNotifier(widget.fitModeNotifier, ImageViewerFitMode.fitScreen);
+      _animateScale(state: state, targetScale: 1.0, focalPoint: focalPoint);
+    } else {
+      final double target = _lastMetrics?.doubleTapTargetScale() ?? 2.0;
+      _selectedFitMode = null;
+      _animateScale(state: state, targetScale: target, focalPoint: focalPoint);
+    }
+  }
+
+  void zoomIn() {
+    final ExtendedImageGestureState? state = _gestureKey.currentState;
+    if (state == null) return;
+    final double current = state.gestureDetails?.totalScale ?? 1.0;
+    _animateScale(
+      state: state,
+      targetScale: current * 1.5,
+      focalPoint: _globalViewportCenter(),
+    );
+  }
+
+  void zoomOut() {
+    final ExtendedImageGestureState? state = _gestureKey.currentState;
+    if (state == null) return;
+    final double current = state.gestureDetails?.totalScale ?? 1.0;
+    _animateScale(
+      state: state,
+      targetScale: current / 1.5,
+      focalPoint: _globalViewportCenter(),
+    );
+  }
+
+  void setFitMode(ImageViewerFitMode mode) {
+    _stopScaleAnimation();
+    final ExtendedImageGestureState? state = _gestureKey.currentState;
+    final ImageViewerMetrics? metrics = _lastMetrics;
+    setState(() {
+      _selectedFitMode = mode;
+    });
+    _syncNotifier(widget.fitModeNotifier, mode);
+
+    if (state != null && metrics != null) {
+      final double targetScale = metrics.scaleForMode(mode);
+      final InitialAlignment alignment =
+          metrics.alignmentForMode(mode, widget.viewportSize);
+      state.gestureDetails = GestureDetails(
+        totalScale: targetScale,
+        offset: Offset.zero,
+        initialAlignment: alignment,
+      );
+      _syncNotifier(widget.scaleNotifier, targetScale);
+    } else {
+      state?.reset();
+    }
+  }
+
+  void rotate() {
+    _stopScaleAnimation();
+    setState(() {
+      _quarterTurns = (_quarterTurns + 1) % 4;
+      _selectedFitMode = ImageViewerFitMode.fitScreen;
+      _lastMetrics = null;
+    });
+    _syncNotifier(widget.fitModeNotifier, ImageViewerFitMode.fitScreen);
+    _syncNotifier(widget.scaleNotifier, 1.0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _gestureKey.currentState?.gestureDetails = GestureDetails(
+        totalScale: 1.0,
+        offset: Offset.zero,
+        initialAlignment: InitialAlignment.center,
+      );
+    });
+  }
+
+  void toggleMirror() {
+    setState(() {
+      _mirror = !_mirror;
+    });
+    _syncNotifier(widget.mirrorNotifier, _mirror);
+  }
+
+  ImageViewerFitMode? _inferModeForScale(
+    double scale,
+    ImageViewerMetrics? metrics,
+  ) {
+    if (metrics == null) {
+      return (scale - 1.0).abs() < 0.03 ? ImageViewerFitMode.fitScreen : null;
+    }
+    if (_selectedFitMode != null &&
+        (scale - metrics.scaleForMode(_selectedFitMode!)).abs() < 0.03) {
+      return _selectedFitMode;
+    }
+    if ((scale - 1.0).abs() < 0.03) {
+      return ImageViewerFitMode.fitScreen;
+    }
+    if (metrics.actualScale > 1.03 &&
+        (scale - metrics.actualScale).abs() < 0.03) {
+      return ImageViewerFitMode.actualSize;
+    }
+    if (metrics.fitWidthScale > 1.03 &&
+        (scale - metrics.fitWidthScale).abs() < 0.03) {
+      return ImageViewerFitMode.fitWidth;
+    }
+    if (metrics.fitHeightScale > 1.03 &&
+        (scale - metrics.fitHeightScale).abs() < 0.03) {
+      return ImageViewerFitMode.fitHeight;
+    }
+    return null;
+  }
+
+  void _onGestureDetailsChanged(GestureDetails? details) {
+    final double scale = details?.totalScale ?? 1.0;
+    _syncNotifier(widget.scaleNotifier, scale);
+    _syncNotifier(
+      widget.fitModeNotifier,
+      _inferModeForScale(scale, _lastMetrics),
+    );
+  }
+
+  GestureConfig _buildGestureConfig(ExtendedImageState state) {
+    final ui.Image? img = state.extendedImageInfo?.image;
+    final double dpr = MediaQuery.devicePixelRatioOf(context);
+    final ImageViewerMetrics metrics = img != null
+        ? ImageViewerMetrics.compute(
+            viewportSize: widget.viewportSize,
+            imageSize: Size(img.width.toDouble(), img.height.toDouble()),
+            devicePixelRatio: dpr,
+          )
+        : ImageViewerMetrics.compute(
+            viewportSize: widget.viewportSize,
+            imageSize: widget.viewportSize,
+            devicePixelRatio: dpr,
+          );
+    _lastMetrics = metrics;
+
+    final ImageViewerFitMode effectiveMode =
+        _selectedFitMode ?? metrics.defaultMode;
+    final double initialScale = metrics.scaleForMode(effectiveMode);
+    final InitialAlignment initialAlignment =
+        metrics.alignmentForMode(effectiveMode, widget.viewportSize);
+
+    final double? liveScale =
+        _gestureKey.currentState?.gestureDetails?.totalScale;
+    final double currentScale = liveScale ?? initialScale;
+    _syncNotifier(
+      widget.fitModeNotifier,
+      liveScale != null
+          ? _inferModeForScale(liveScale, metrics)
+          : effectiveMode,
+    );
+    _syncNotifier(widget.scaleNotifier, currentScale);
+
+    return GestureConfig(
+      minScale: 1.0,
+      animationMinScale: 0.75,
+      maxScale: metrics.maxScale,
+      animationMaxScale: metrics.maxScale * 1.15,
+      speed: 1.0,
+      inertialSpeed: 100.0,
+      initialScale: initialScale,
+      initialAlignment: initialAlignment,
+      inPageView: false,
+      cacheGesture: false,
+      hitTestBehavior: HitTestBehavior.opaque,
+      reverseMousePointerScrollDirection: true,
+      gestureDetailsIsChanged: _onGestureDetailsChanged,
+    );
+  }
+
+  ImageProvider<Object> _effectiveProvider() {
+    if (_quarterTurns == 0 && !_mirror) {
+      return widget.provider;
+    }
+    return _TransformedImageProvider(
+      provider: widget.provider,
+      quarterTurns: _quarterTurns,
+      mirror: _mirror,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    assert(!(_fixWidth && _fixHeight));
-
-    // 适应宽度或高度情况下图片的大小，无适应情况下为`null`
-    Size? imageSize;
-    if (_width != null && _height != null) {
-      if (_fixWidth) {
-        imageSize =
-            Size(widget.size.width, _height! * (widget.size.width / _width!));
-        if (imageSize.height > widget.size.height) {
-          // 高度超出屏幕范围就取消限制
-          _isConstrained = false;
-        }
-      } else if (_fixHeight) {
-        imageSize =
-            Size(_width! * (widget.size.height / _height!), widget.size.height);
-        if (imageSize.width > widget.size.width) {
-          // 宽度超出屏幕范围就取消限制
-          _isConstrained = false;
-        }
-      } else {
-        _isConstrained = true;
-      }
-    } else {
-      _isConstrained = true;
-    }
-
-    // TODO: 修复小图片返回时的放大现象
-    final topPadding = MediaQuery.paddingOf(context).top;
     return SizedBox.expand(
-      child: Listener(
-        onPointerSignal: (event) {
-          if (event is PointerScrollEvent && event.scrollDelta.dy != 0) {
-            final local = event.position - Offset(0, topPadding);
-            _wheelZoom(local.dx, local.dy, event.scrollDelta.dy);
-          }
-        },
-        child: GestureDetector(
-          onDoubleTapDown: (details) => _onDoubleTapDown(details, topPadding),
-          onDoubleTap: _onDoubleTap,
-          onLongPress: widget.canShowDialog
-            ? () {
-                widget.hideOverlay();
-                Get.dialog(
-                  _ImageDialog(
-                    fixWidth: _fixWidth,
-                    fixHeight: _fixHeight,
-                    saveImage: widget.saveImage!,
-                    paint: widget.paint!,
-                    mirror: () => _mirror.value = !_mirror.value,
-                    setFixWidth: _setFixWidth,
-                    setFixHeight: _setFixHeight,
-                    cancelFixWidthOrHeight: _cancelFixWidthOrHeight,
-                  ),
-                );
-              }
+      child: ExtendedImage(
+        image: _effectiveProvider(),
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.center,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        mode: ExtendedImageMode.gesture,
+        extendedImageGestureKey: _gestureKey,
+        enableSlideOutPage: widget.enableSlideOutPage,
+        initGestureConfigHandler: _buildGestureConfig,
+        onDoubleTap: _onDoubleTap,
+        heroBuilderForSlidingPage: widget.enableHero
+            ? (Widget result) => Hero(
+                  tag: widget.heroTag,
+                  transitionOnUserGestures: true,
+                  child: result,
+                )
             : null,
-        child: InteractiveViewer(
-          transformationController: _transformationController,
-          boundaryMargin: const EdgeInsets.all(double.infinity),
-          constrained: _isConstrained,
-          panEnabled: false,
-          maxScale: 25.0,
-          minScale: 1.0,
-          onInteractionStart: _onInteractionStart,
-          onInteractionUpdate: (details) =>
-              _onInteractionUpdate(details, widget.size, imageSize),
-          onInteractionEnd: (details) =>
-              _onInteractionEnd(details, widget.size, imageSize),
-          child: Hero(
-            tag: widget.heroTag,
-            transitionOnUserGestures: true,
-            child: Obx(
-              () {
-                final Widget image = Transform(
-                  transform: mirrorTransform(_mirror.value),
-                  alignment: Alignment.center,
-                  child: Image(
-                    image: widget.provider,
-                    fit:
-                        (imageSize != null) ? BoxFit.contain : BoxFit.scaleDown,
-                    width: imageSize?.width,
-                    height: imageSize?.height,
-                  ),
-                );
-
-                return widget.quarterTurns != 0
-                    ? RotatedBox(
-                        quarterTurns: widget.quarterTurns,
-                        child: image,
-                      )
-                    : image;
-              },
-            ),
-          ),
-        ),
-      ),
       ),
     );
   }
@@ -982,62 +1202,81 @@ class _ImageState extends State<_Image>
 
 class ImageController {
   final UniqueKey heroTag;
-
   final Rxn<PostBase> post;
-
   final String? poUserHash;
-
   final Rxn<Uint8List> imageData;
-
   final bool canReturnImageData;
-
   final int quarterTurns;
-
   final bool mirror;
 
   bool _isPainted = false;
 
-  _TopOverlay? _topOverlay;
-
-  _BottomOverlay? _bottomOverlay;
-
-  bool _isShowOverlay = false;
-
-  ImageController(
-      {required this.heroTag,
-      PostBase? post,
-      this.poUserHash,
-      Uint8List? imageData,
-      this.canReturnImageData = false,
-      this.quarterTurns = 0,
-      this.mirror = false})
-      : assert(post == null || post.hasImage),
+  ImageController({
+    required this.heroTag,
+    PostBase? post,
+    this.poUserHash,
+    Uint8List? imageData,
+    this.canReturnImageData = false,
+    this.quarterTurns = 0,
+    this.mirror = false,
+  })  : assert(post == null || post.hasImage),
         assert((post != null && imageData == null) ||
             (post == null && imageData != null)),
         post = Rxn(post),
         imageData = Rxn(imageData);
 }
 
-class ImageView extends StatelessWidget {
-  final ImageController _controller = Get.arguments;
+class ImageView extends StatefulWidget {
+  final ImageController? controller;
 
-  final GlobalKey<_ImageState> _imageKey = GlobalKey();
+  const ImageView({super.key, this.controller});
 
-  final RxDouble _opacity = 1.0.obs;
+  @override
+  State<ImageView> createState() => _ImageViewState();
+}
 
-  ImageView({super.key});
+class _ImageViewState extends State<ImageView> {
+  late final ImageController _controller;
+  final GlobalKey<_ExtendedImageCanvasState> _canvasKey = GlobalKey();
+  final GlobalKey<ExtendedImageSlidePageState> _slidePageKey = GlobalKey();
+
+  late final RxBool _isOverlayShown;
+  final ValueNotifier<double> _scaleNotifier = ValueNotifier<double>(1.0);
+  final ValueNotifier<ImageViewerFitMode?> _fitModeNotifier =
+      ValueNotifier<ImageViewerFitMode?>(ImageViewerFitMode.fitScreen);
+  final ValueNotifier<bool> _mirrorNotifier = ValueNotifier<bool>(false);
+
+  bool _isPoppingDialogOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = widget.controller ?? Get.arguments as ImageController;
+    _isOverlayShown = (kIsWeb || GetPlatform.isDesktop).obs;
+    _mirrorNotifier.value = _controller.mirror;
+  }
+
+  @override
+  void dispose() {
+    _scaleNotifier.dispose();
+    _fitModeNotifier.dispose();
+    _mirrorNotifier.dispose();
+    super.dispose();
+  }
+
+  int get _disposeDistance => Get.isRegistered<SettingsService>()
+      ? SettingsService.to.imageDisposeDistance
+      : 120;
 
   Future<Uint8List?> _loadImage() async {
-    if (_imageKey.currentState != null) {
+    if (_canvasKey.currentState != null) {
       final post = _controller.post.value;
-
       if (post != null) {
         return loadImage(post);
       } else {
-        return _controller.imageData.value!;
+        return _controller.imageData.value;
       }
     }
-
     return null;
   }
 
@@ -1054,12 +1293,11 @@ class ImageView extends StatelessWidget {
   }
 
   Future<void> _saveImage() async {
-    if (_imageKey.currentState != null) {
+    if (_canvasKey.currentState != null) {
       final post = _controller.post.value;
-
       if (post != null) {
         savePostImage(post);
-      } else {
+      } else if (_controller.imageData.value != null) {
         saveImageData(_controller.imageData.value!);
       }
     } else {
@@ -1067,36 +1305,36 @@ class ImageView extends StatelessWidget {
     }
   }
 
-  void _toggleOverlay() {
-    _controller._topOverlay?._toggle();
-    _controller._bottomOverlay?._toggle();
-    _controller._isShowOverlay = !_controller._isShowOverlay;
-  }
+  void _toggleOverlay() => _isOverlayShown.value = !_isOverlayShown.value;
 
   void _hideOverlay() {
-    if (_controller._isShowOverlay) {
-      _controller._topOverlay?._toggle();
-      _controller._bottomOverlay?._toggle();
-      _controller._isShowOverlay = false;
+    if (_isOverlayShown.value) {
+      _isOverlayShown.value = false;
     }
   }
 
-  void _setOpacity(double value) => _opacity.value = value.clamp(0.0, 1.0);
+  void _openMenu() {
+    _hideOverlay();
+    Get.dialog(
+      _ImageDialog(
+        activeFitMode: _fitModeNotifier.value,
+        saveImage: _saveImage,
+        paint: _paint,
+        rotate: () => _canvasKey.currentState?.rotate(),
+        mirror: () => _canvasKey.currentState?.toggleMirror(),
+        selectFitMode: (mode) => _canvasKey.currentState?.setFitMode(mode),
+      ),
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    final topPadding = MediaQuery.paddingOf(context).top;
-    final isLoaded = (_controller.imageData.value != null).obs;
+  Future<void> _handlePopRequest() async {
+    if (_isPoppingDialogOpen) return;
 
-    return PopScope(
-      canPop: false,
-      onPopInvoked: (didPop) async {
-        if (didPop) {
-          return;
-        }
-
-        if (_controller._isPainted && _controller.imageData.value != null) {
-          final result = await Get.dialog(ApplyImageDialog(
+    if (_controller._isPainted && _controller.imageData.value != null) {
+      _isPoppingDialogOpen = true;
+      try {
+        final result = await Get.dialog(
+          ApplyImageDialog(
             onApply: _controller.canReturnImageData
                 ? () => Get.back(result: _controller.imageData.value)
                 : null,
@@ -1108,199 +1346,255 @@ class ImageView extends StatelessWidget {
                 : null,
             onCancel: () => Get.back(result: false),
             onNotSave: () => Get.back(result: true),
-          ));
+          ),
+        );
 
-          if (result is bool && result) {
-            Get.back<Uint8List>();
-          } else if (result is Uint8List) {
-            Get.back<Uint8List>(result: result);
-          }
-        } else {
+        if (result is bool && result) {
           Get.back<Uint8List>();
+        } else if (result is Uint8List) {
+          Get.back<Uint8List>(result: result);
         }
+      } finally {
+        _isPoppingDialogOpen = false;
+      }
+    } else {
+      _hideOverlay();
+      Get.back<Uint8List>();
+    }
+  }
+
+  Widget _buildImageBody(Size viewportSize) {
+    final PostBase? post = _controller.post.value;
+    final Uint8List? imageData = _controller.imageData.value;
+
+    if (post != null) {
+      final Widget thumbImage = CachedNetworkImage(
+        imageUrl: post.thumbImageUrl!,
+        cacheKey: post.thumbImageKey!,
+        cacheManager: xdnmbImageCacheManagerOrNull,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        errorWidget: (context, url, error) =>
+            loadingImageErrorBuilder(context, url, error, showError: false),
+        imageBuilder: (context, imageProvider) => _ExtendedImageCanvas(
+          heroTag: _controller.heroTag,
+          enableHero: false,
+          provider: imageProvider,
+          viewportSize: viewportSize,
+          initialQuarterTurns: _controller.quarterTurns,
+          initialMirror: _controller.mirror,
+          enableSlideOutPage: true,
+        ),
+      );
+
+      return CachedNetworkImage(
+        imageUrl: post.imageUrl!,
+        cacheKey: post.imageKey!,
+        cacheManager: xdnmbImageCacheManagerOrNull,
+        fadeInDuration: Duration.zero,
+        fadeOutDuration: Duration.zero,
+        progressIndicatorBuilder: (context, url, progress) => Stack(
+          children: [
+            thumbImage,
+            const TopCenterLoadingText(),
+            if (progress.progress != null)
+              Center(
+                child: CircularProgressIndicator(value: progress.progress),
+              ),
+          ],
+        ),
+        errorWidget: (context, url, error) => Stack(
+          children: [
+            thumbImage,
+            Align(
+              alignment: Alignment.topCenter,
+              child: Text(
+                '图片加载失败：$error',
+                style: AppTheme.boldRedPostContentTextStyle,
+                strutStyle: AppTheme.boldRedPostContentStrutStyle,
+              ),
+            ),
+          ],
+        ),
+        imageBuilder: (context, imageProvider) => _ExtendedImageCanvas(
+          key: _canvasKey,
+          heroTag: _controller.heroTag,
+          enableHero: true,
+          provider: imageProvider,
+          viewportSize: viewportSize,
+          initialQuarterTurns: _controller.quarterTurns,
+          initialMirror: _controller.mirror,
+          enableSlideOutPage: true,
+          scaleNotifier: _scaleNotifier,
+          fitModeNotifier: _fitModeNotifier,
+          mirrorNotifier: _mirrorNotifier,
+        ),
+      );
+    }
+
+    if (imageData != null) {
+      return _ExtendedImageCanvas(
+        key: _canvasKey,
+        heroTag: _controller.heroTag,
+        enableHero: true,
+        provider: MemoryImage(imageData),
+        viewportSize: viewportSize,
+        initialQuarterTurns: _controller.quarterTurns,
+        initialMirror: _controller.mirror,
+        enableSlideOutPage: true,
+        scaleNotifier: _scaleNotifier,
+        fitModeNotifier: _fitModeNotifier,
+        mirrorNotifier: _mirrorNotifier,
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final topPadding = MediaQuery.paddingOf(context).top;
+
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        await _handlePopRequest();
       },
-      child: Obx(
-        () => ColoredBox(
-          color: Colors.black.withOpacity(_opacity.value),
-          child: LayoutBuilder(builder: (context, constraints) {
-            final size =
-                Size(constraints.maxWidth, constraints.maxHeight - topPadding);
+      child: ExtendedImageSlidePage(
+        key: _slidePageKey,
+        slideAxis: SlideAxis.both,
+        slideType: SlideType.onlyImage,
+        slidePageBackgroundHandler: (offset, pageSize) =>
+            defaultSlidePageBackgroundHandler(
+          offset: offset,
+          pageSize: pageSize,
+          color: Colors.black,
+          pageGestureAxis: SlideAxis.both,
+        ),
+        slideEndHandler: (
+          offset, {
+          ExtendedImageSlidePageState? state,
+          ScaleEndDetails? details,
+        }) {
+          final double threshold = max(_disposeDistance.toDouble(), 1.0);
+          final bool shouldPop =
+              offset.dx.abs() >= threshold || offset.dy.abs() >= threshold;
+          if (shouldPop && _controller._isPainted) {
+            _handlePopRequest();
+            return false;
+          }
+          return shouldPop;
+        },
+        onSlidingPage: (state) {
+          if (state.isSliding) {
+            _hideOverlay();
+          }
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final viewportSize = Size(
+              constraints.maxWidth,
+              max(constraints.maxHeight - topPadding, 1.0),
+            );
 
             return Obx(() {
-              _controller._isShowOverlay = kIsWeb || GetPlatform.isDesktop;
-
-              _controller._topOverlay = _controller.post.value != null
-                  ? _TopOverlay(
-                      post: _controller.post.value!,
-                      poUserHash: _controller.poUserHash)
-                  : null;
-
-              _controller._bottomOverlay = _BottomOverlay(
-                  imageKey: _imageKey,
-                  imageData: _controller.imageData.value,
-                  isPainted: _controller._isPainted,
-                  canReturnImageData: _controller.canReturnImageData,
-                  hideOverlay: _hideOverlay,
-                  paint: _paint,
-                  saveImage: _saveImage,
-                  size: size);
-
-              final CachedNetworkImage? thumbImage = _controller.post.value !=
-                      null
-                  ? CachedNetworkImage(
-                      imageUrl: _controller.post.value!.thumbImageUrl!,
-                      cacheKey: _controller.post.value!.thumbImageKey!,
-                      cacheManager: xdnmbImageCacheManagerOrNull,
-                      errorWidget: (context, url, error) =>
-                          loadingImageErrorBuilder(context, url, error,
-                              showError: false),
-                      imageBuilder: (context, imageProvider) => _Image<Object>(
-                        heroTag: _controller.heroTag,
-                        provider: imageProvider,
-                        onOpacity: _setOpacity,
-                        hideOverlay: _hideOverlay,
-                        size: size,
-                        quarterTurns: _controller.quarterTurns,
-                        mirror: _controller.mirror,
-                      ),
-                    )
-                  : null;
+              final PostBase? post = _controller.post.value;
+              final Uint8List? imageData = _controller.imageData.value;
 
               return CallbackShortcuts(
                 bindings: <ShortcutActivator, VoidCallback>{
-                  const SingleActivator(LogicalKeyboardKey.escape): () {
-                    _hideOverlay();
-                    Get.maybePop();
-                  },
-                  const SingleActivator(LogicalKeyboardKey.equal): () {
-                    final half = size * 0.5;
-                    _imageKey.currentState
-                        ?._animateScaleUp(half.width, half.height);
-                  },
-                  const SingleActivator(LogicalKeyboardKey.numpadAdd): () {
-                    final half = size * 0.5;
-                    _imageKey.currentState
-                        ?._animateScaleUp(half.width, half.height);
-                  },
-                  const SingleActivator(LogicalKeyboardKey.minus): () {
-                    final half = size * 0.5;
-                    _imageKey.currentState
-                        ?._animateScaleDown(half.width, half.height);
-                  },
-                  const SingleActivator(LogicalKeyboardKey.numpadSubtract): () {
-                    final half = size * 0.5;
-                    _imageKey.currentState
-                        ?._animateScaleDown(half.width, half.height);
-                  },
-                  const SingleActivator(LogicalKeyboardKey.keyR): () {
-                    _imageKey.currentState?._rotate();
-                  },
-                  const SingleActivator(LogicalKeyboardKey.keyS, control: true):
-                      _saveImage,
-                  const SingleActivator(LogicalKeyboardKey.keyS, meta: true):
-                      _saveImage,
+                  const SingleActivator(LogicalKeyboardKey.escape):
+                      _handlePopRequest,
+                  const SingleActivator(LogicalKeyboardKey.equal): () =>
+                      _canvasKey.currentState?.zoomIn(),
+                  const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
+                      _canvasKey.currentState?.zoomIn(),
+                  const SingleActivator(LogicalKeyboardKey.minus): () =>
+                      _canvasKey.currentState?.zoomOut(),
+                  const SingleActivator(LogicalKeyboardKey.numpadSubtract): () =>
+                      _canvasKey.currentState?.zoomOut(),
+                  const SingleActivator(LogicalKeyboardKey.digit0): () =>
+                      _canvasKey.currentState
+                          ?.setFitMode(ImageViewerFitMode.fitScreen),
+                  const SingleActivator(LogicalKeyboardKey.numpad0): () =>
+                      _canvasKey.currentState
+                          ?.setFitMode(ImageViewerFitMode.fitScreen),
+                  const SingleActivator(LogicalKeyboardKey.digit1): () =>
+                      _canvasKey.currentState
+                          ?.setFitMode(ImageViewerFitMode.actualSize),
+                  const SingleActivator(LogicalKeyboardKey.numpad1): () =>
+                      _canvasKey.currentState
+                          ?.setFitMode(ImageViewerFitMode.actualSize),
+                  const SingleActivator(LogicalKeyboardKey.keyW): () =>
+                      _canvasKey.currentState
+                          ?.setFitMode(ImageViewerFitMode.fitWidth),
+                  const SingleActivator(LogicalKeyboardKey.keyH): () =>
+                      _canvasKey.currentState
+                          ?.setFitMode(ImageViewerFitMode.fitHeight),
+                  const SingleActivator(LogicalKeyboardKey.keyR): () =>
+                      _canvasKey.currentState?.rotate(),
+                  const SingleActivator(LogicalKeyboardKey.keyM): () =>
+                      _canvasKey.currentState?.toggleMirror(),
+                  const SingleActivator(
+                    LogicalKeyboardKey.keyS,
+                    control: true,
+                  ): _saveImage,
+                  const SingleActivator(
+                    LogicalKeyboardKey.keyS,
+                    meta: true,
+                  ): _saveImage,
                 },
                 child: Focus(
                   autofocus: true,
                   child: Scaffold(
                     backgroundColor: Colors.transparent,
-                body: Stack(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.only(top: topPadding),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: _toggleOverlay,
-                        onSecondaryTap: () {
-                          _hideOverlay();
-                          Get.maybePop();
-                        },
-                        child: (_controller.post.value != null &&
-                                thumbImage != null)
-                            ? CachedNetworkImage(
-                                imageUrl: _controller.post.value!.imageUrl!,
-                                cacheKey: _controller.post.value!.imageKey!,
-                                cacheManager: xdnmbImageCacheManagerOrNull,
-                                progressIndicatorBuilder:
-                                    (context, url, progress) => Stack(
-                                  children: [
-                                    Obx(
-                                      () => !isLoaded.value
-                                          ? thumbImage
-                                          : const SizedBox.shrink(),
-                                    ),
-                                    const TopCenterLoadingText(),
-                                    if (progress.progress != null)
-                                      Center(
-                                        child: CircularProgressIndicator(
-                                          value: progress.progress,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                errorWidget: (context, url, error) => Stack(
-                                  children: [
-                                    thumbImage,
-                                    Align(
-                                      alignment: Alignment.topCenter,
-                                      child: Text(
-                                        '图片加载失败：$error',
-                                        style: AppTheme
-                                            .boldRedPostContentTextStyle,
-                                        strutStyle: AppTheme
-                                            .boldRedPostContentStrutStyle,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                imageBuilder: (context, imageProvider) {
-                                  isLoaded.value = true;
-
-                                  return _Image<Object>(
-                                    key: _imageKey,
-                                    heroTag: _controller.heroTag,
-                                    provider: imageProvider,
-                                    onOpacity: _setOpacity,
-                                    hideOverlay: _hideOverlay,
-                                    canShowDialog: true,
-                                    paint: _paint,
-                                    saveImage: _saveImage,
-                                    size: size,
-                                    quarterTurns: _controller.quarterTurns,
-                                    mirror: _controller.mirror,
-                                  );
-                                },
-                              )
-                            : (_controller.imageData.value != null
-                                ? _Image<MemoryImage>(
-                                    key: _imageKey,
-                                    heroTag: _controller.heroTag,
-                                    provider: MemoryImage(
-                                        _controller.imageData.value!),
-                                    onOpacity: _setOpacity,
-                                    hideOverlay: _hideOverlay,
-                                    canShowDialog: true,
-                                    paint: _paint,
-                                    saveImage: _saveImage,
-                                    size: size,
-                                    quarterTurns: _controller.quarterTurns,
-                                    mirror: _controller.mirror,
-                                  )
-                                : const SizedBox.shrink()),
-                      ),
+                    body: Stack(
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.only(top: topPadding),
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTap: _toggleOverlay,
+                            onLongPress: _openMenu,
+                            onSecondaryTap: _handlePopRequest,
+                            child: _buildImageBody(viewportSize),
+                          ),
+                        ),
+                        if (post != null)
+                          _TopOverlay(
+                            post: post,
+                            poUserHash: _controller.poUserHash,
+                            isShown: _isOverlayShown,
+                          ),
+                        _BottomOverlay(
+                          isShown: _isOverlayShown,
+                          scaleListenable: _scaleNotifier,
+                          fitModeListenable: _fitModeNotifier,
+                          mirrorListenable: _mirrorNotifier,
+                          imageData: imageData,
+                          isPainted: _controller._isPainted,
+                          canReturnImageData: _controller.canReturnImageData,
+                          viewportSize: viewportSize,
+                          onBack: _handlePopRequest,
+                          onZoomIn: () => _canvasKey.currentState?.zoomIn(),
+                          onZoomOut: () => _canvasKey.currentState?.zoomOut(),
+                          onSelectFitMode: (mode) =>
+                              _canvasKey.currentState?.setFitMode(mode),
+                          onRotate: () => _canvasKey.currentState?.rotate(),
+                          onToggleMirror: () =>
+                              _canvasKey.currentState?.toggleMirror(),
+                          onPaint: _paint,
+                          onSaveImage: _saveImage,
+                          onOpenMoreMenu: _openMenu,
+                        ),
+                      ],
                     ),
-                    if (_controller.post.value != null &&
-                        _controller._topOverlay != null)
-                      _controller._topOverlay!,
-                    if (_controller._bottomOverlay != null)
-                      _controller._bottomOverlay!,
-                  ],
+                  ),
                 ),
-              ),
-              ),
               );
             });
-          }),
+          },
         ),
       ),
     );
