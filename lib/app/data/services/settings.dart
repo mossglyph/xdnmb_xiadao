@@ -379,15 +379,22 @@ class SettingsService extends GetxService {
 
   bool get autoHideAppBarRx => _autoHideAppBar.value;
 
-  /// 实际生效的自动隐藏标题栏状态（主从分栏模式下左右面板标题栏常驻不叠加）
-  bool get isEffectiveAutoHideAppBar =>
-      autoHideAppBar && !ControllerStacksService.to.isSplitViewActive.value;
+  /// 实际生效的自动隐藏标题栏状态（宽屏主从分栏与多列瀑布流下标题栏均常驻不叠加）
+  bool get isEffectiveAutoHideAppBar {
+    if (!autoHideAppBar) return false;
+    if (!Get.isRegistered<ControllerStacksService>()) return true;
+    final stacks = ControllerStacksService.to;
+    return !stacks.isSplitViewActive.value && !stacks.isWideViewport.value;
+  }
 
-  /// 在 `Obx` 中安全读取（先无条件读取两个 `Rx`，避免逻辑短路导致 GetX 空监听异常）
+  /// 在 `Obx` 中安全读取（先无条件读取全部 `Rx`，避免逻辑短路导致 GetX 空监听异常）
   bool get isEffectiveAutoHideAppBarRx {
     final autoHide = autoHideAppBarRx;
-    final isSplit = ControllerStacksService.to.isSplitViewActive.value;
-    return autoHide && !isSplit;
+    if (!Get.isRegistered<ControllerStacksService>()) return autoHide;
+    final stacks = ControllerStacksService.to;
+    final isSplit = stacks.isSplitViewActive.value;
+    final isWide = stacks.isWideViewport.value;
+    return autoHide && !isSplit && !isWide;
   }
 
   bool get hideFloatingButton =>
@@ -618,6 +625,9 @@ class SettingsService extends GetxService {
     final v = mode.clamp(0, 1);
     _settingsBox.put(Settings.wideLayoutMode, v);
     _wideLayoutMode.value = v;
+    if (Get.isRegistered<ControllerStacksService>()) {
+      ControllerStacksService.to.syncWideLayoutMode(v);
+    }
   }
 
   int get wideLayoutModeRx => _wideLayoutMode.value;
@@ -757,8 +767,19 @@ class SettingsService extends GetxService {
   int listCardMaxLinesRx(BuildContext context, {int normalMaxLines = 8}) {
     final mode = wideLayoutModeRx;
     final wfLines = waterfallMaxLinesRx;
-    final isSplit = ControllerStacksService.to.isSplitViewActive.value;
-    final inSplitPane = PostListScope.isInSplitPane(context);
+    final isSplit = Get.isRegistered<ControllerStacksService>()
+        ? ControllerStacksService.to.isSplitViewActive.value
+        : false;
+    final waterfallScope = WaterfallGridScope.maybeOf(context);
+    if (waterfallScope != null) {
+      return waterfallScope.isWaterfallGrid ? wfLines : normalMaxLines;
+    }
+    final postListScope = PostListScope.maybeOf(context);
+    if (postListScope == null) {
+      return normalMaxLines;
+    }
+    final inSplitPane =
+        postListScope.isMasterPane || postListScope.isDetailPane;
     if (!inSplitPane && !isSplit && AppResponsive.isWide(context) && mode == 1) {
       return wfLines;
     }

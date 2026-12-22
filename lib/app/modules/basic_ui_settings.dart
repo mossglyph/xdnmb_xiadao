@@ -76,7 +76,7 @@ class _WideLayoutSettings extends StatelessWidget {
           ),
           ListTile(
             title: const Text('瀑布流单列卡片最大宽度'),
-            subtitle: const Text('居中限宽展示（最多 4 列），宽度越大同屏列数越少'),
+            subtitle: const Text('仅多列瀑布流模式生效；居中限宽展示（最多 4 列），宽度越大同屏列数越少'),
             trailing: Text('${settings.waterfallMaxCardWidth.toInt()} px'),
             onTap: () async {
               final width = await Get.dialog<double>(NumRangeDialog<double>(
@@ -92,7 +92,7 @@ class _WideLayoutSettings extends StatelessWidget {
           ),
           ListTile(
             title: const Text('瀑布流卡片最大预览行数'),
-            subtitle: const Text('减少正文预览行数可进一步降低瀑布流信息密度'),
+            subtitle: const Text('仅多列瀑布流模式生效；减少正文预览行数可降低信息密度'),
             trailing: Text('${settings.waterfallMaxLines} 行'),
             onTap: () async {
               final lines = await Get.dialog<int>(NumRangeDialog<int>(
@@ -108,6 +108,7 @@ class _WideLayoutSettings extends StatelessWidget {
           ),
           ListTile(
             title: const Text('重置主从分栏左右宽度比例'),
+            subtitle: const Text('仅主从分栏模式生效，恢复默认 42% / 58% 分栏比例'),
             trailing: Text('${(settings.splitPaneRatio * 100).round()}%'),
             onTap: () {
               settings.splitPaneRatio = 0.42;
@@ -133,6 +134,7 @@ class _EndDrawerContent extends StatelessWidget {
       listenable: settings.endDrawerSettingListenable,
       builder: (context, child) => ListTile(
         title: const Text('右边侧边栏'),
+        subtitle: const Text('仅窄屏单栏模式生效，宽屏固定使用左侧常驻导航栏'),
         trailing: DropdownButton<int>(
           value: settings.endDrawerSetting,
           alignment: Alignment.centerRight,
@@ -174,6 +176,7 @@ class _AutoHideAppBar extends StatelessWidget {
       listenable: settings.autoHideAppBarListenable,
       builder: (context, child) => SwitchListTile(
         title: const Text('向下滑动时自动隐藏标题栏'),
+        subtitle: const Text('仅窄屏单栏模式生效，宽屏分栏与瀑布流下标题栏始终常驻'),
         value: settings.autoHideAppBar,
         onChanged: (value) => settings.autoHideAppBar = value,
       ),
@@ -194,6 +197,7 @@ class _FloatingButton extends StatelessWidget {
       listenable: settings.floatingButtonSettingListenable,
       builder: (context, child) => ListTile(
         title: const Text('右下角的悬浮球'),
+        subtitle: const Text('宽屏串详情已内置底部回复栏时自动隐藏，版块发串也可通过顶部按钮或快捷键 N 触发'),
         trailing: DropdownButton<int>(
           value: settings.floatingButtonSetting,
           alignment: Alignment.centerRight,

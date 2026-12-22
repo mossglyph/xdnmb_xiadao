@@ -133,6 +133,8 @@ class BiListView<T> extends StatefulWidget {
 
   final bool canLoadMoreAtBottom;
 
+  final bool allowWaterfall;
+
   final FetchPage<T> fetch;
 
   final ItemWidgetBuilder<T> itemBuilder;
@@ -160,6 +162,7 @@ class BiListView<T> extends StatefulWidget {
       this.firstPage = 1,
       this.lastPage,
       this.canLoadMoreAtBottom = true,
+      this.allowWaterfall = true,
       required this.fetch,
       required this.itemBuilder,
       this.separator,
@@ -185,21 +188,29 @@ class BiListView<T> extends StatefulWidget {
     required PagedChildBuilderDelegate<T> builderDelegate,
     required int columns,
     required double horizontalMargin,
+    bool isReverse = false,
   }) {
     final Widget sliver = PagingListener<int, T>(
       controller: pagingController,
       builder: (context, state, fetchNextPage) => columns > 1
-          ? PagedSliverMasonryGrid<int, T>.count(
-              state: state,
-              fetchNextPage: fetchNextPage,
-              builderDelegate: builderDelegate,
-              crossAxisCount: columns,
-              crossAxisSpacing: 14.0,
-              mainAxisSpacing: 4.0,
-              showNewPageProgressIndicatorAsGridChild: false,
-              showNewPageErrorIndicatorAsGridChild: false,
-              showNoMoreItemsIndicatorAsGridChild: false,
-            )
+          ? (isReverse
+              ? _buildReverseMasonrySliver<T>(
+                  state: state,
+                  fetchNextPage: fetchNextPage,
+                  builderDelegate: builderDelegate,
+                  columns: columns,
+                )
+              : PagedSliverMasonryGrid<int, T>.count(
+                  state: state,
+                  fetchNextPage: fetchNextPage,
+                  builderDelegate: builderDelegate,
+                  crossAxisCount: columns,
+                  crossAxisSpacing: 14.0,
+                  mainAxisSpacing: 0.0,
+                  showNewPageProgressIndicatorAsGridChild: false,
+                  showNewPageErrorIndicatorAsGridChild: false,
+                  showNoMoreItemsIndicatorAsGridChild: false,
+                ))
           : PagedSliverList<int, T>(
               state: state,
               fetchNextPage: fetchNextPage,
@@ -211,6 +222,75 @@ class BiListView<T> extends StatefulWidget {
       key: key,
       padding: EdgeInsets.symmetric(horizontal: horizontalMargin),
       sliver: sliver,
+    );
+  }
+
+  /// 在 [Viewport] 的 `GrowthDirection.reverse`（`center` 之前的向上分页 Sliver）中，
+  /// [RenderSliverMainAxisGroup] 会反向迭代子 Sliver（`lastChild` 优先布局在接缝处）。
+  /// 因此将加载/错误附录 Sliver 放在 `SliverMasonryGrid` 之前，确保附录始终显示在视觉顶部边缘而非页间缝隙中。
+  static Widget _buildReverseMasonrySliver<T>({
+    required PagingState<int, T> state,
+    required NextPageCallback fetchNextPage,
+    required PagedChildBuilderDelegate<T> builderDelegate,
+    required int columns,
+  }) {
+    Widget buildGroup(
+      BuildContext context,
+      IndexedWidgetBuilder itemBuilder,
+      int itemCount,
+      WidgetBuilder? appendixBuilder,
+    ) {
+      final Widget grid = SliverMasonryGrid(
+        delegate: AppendedSliverChildBuilderDelegate(
+          builder: itemBuilder,
+          childCount: itemCount,
+          findChildIndexCallback: builderDelegate.findChildIndexCallback,
+        ),
+        gridDelegate: SliverSimpleGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: columns,
+        ),
+        mainAxisSpacing: 0.0,
+        crossAxisSpacing: 14.0,
+      );
+
+      return SliverMainAxisGroup(
+        slivers: [
+          if (appendixBuilder != null)
+            _OffscreenMutedSliver(
+              sliver: SliverToBoxAdapter(child: appendixBuilder(context)),
+            ),
+          grid,
+        ],
+      );
+    }
+
+    return PagedLayoutBuilder<int, T>(
+      layoutProtocol: PagedLayoutProtocol.sliver,
+      state: state,
+      fetchNextPage: fetchNextPage,
+      builderDelegate: builderDelegate,
+      completedListingBuilder: buildGroup,
+      loadingListingBuilder: buildGroup,
+      errorListingBuilder: buildGroup,
+    );
+  }
+}
+
+class _OffscreenMutedSliver extends StatelessWidget {
+  final Widget sliver;
+
+  const _OffscreenMutedSliver({required this.sliver});
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = TickerMode(enabled: true, child: sliver);
+    final muted = TickerMode(enabled: false, child: sliver);
+    return SliverLayoutBuilder(
+      builder: (context, constraints) =>
+          constraints.remainingPaintExtent > 0 ||
+                  constraints.remainingCacheExtent > 0
+              ? enabled
+              : muted,
     );
   }
 }
@@ -246,6 +326,8 @@ class _BiListViewState<T> extends State<BiListView<T>>
   bool _isRefreshing = false;
 
   int _lastPage = 0;
+
+  int _currentColumns = 1;
 
   bool _isFetchingUp = false;
 
@@ -444,6 +526,11 @@ class _BiListViewState<T> extends State<BiListView<T>>
           _lastPage = _initialPage;
           _pagingUpController?.refresh();
           _pagingDownController?.refresh();
+        } else if (_currentColumns > 1) {
+          // 瀑布流模式下若从 >1 页下拉刷新，直接回到第 firstPage 页正向重排，
+          // 避免把第 1 页倒序塞入反向 _upKey 造成顶部行参差不齐。
+          widget.postListController.refreshPage(widget.firstPage);
+          return;
         } else {
           _isFetchingUp = true;
           _isFetchingDown = true;
@@ -487,8 +574,17 @@ class _BiListViewState<T> extends State<BiListView<T>>
     }
   }
 
+  bool get _canManualLoadMore {
+    final controller = _pagingDownController;
+    if (controller == null) return false;
+    return !_isLoadingMore.value &&
+        !_isFetchingDown &&
+        !_isRefreshing &&
+        !controller.value.hasNextPage;
+  }
+
   Future<void> _loadMore() async {
-    if (!_isLoadingMore.value && !_isFetchingDown) {
+    if (_canManualLoadMore) {
       _isLoadingMore.value = true;
       _isFetchingDown = true;
       _pagingDownError = null;
@@ -774,7 +870,8 @@ class _BiListViewState<T> extends State<BiListView<T>>
 
             final availableWidth = constraints.maxWidth - 10.0;
             final isThread = widget.postListController.isThreadType;
-            final useWaterfall = !isThread &&
+            final useWaterfall = widget.allowWaterfall &&
+                !isThread &&
                 !inSplitPane &&
                 !isSplitActive &&
                 wideLayoutMode == 1;
@@ -784,6 +881,7 @@ class _BiListViewState<T> extends State<BiListView<T>>
                     maxCardWidth: maxCardWidth,
                   )
                 : 1;
+            _currentColumns = columns;
             double horizontalMargin = 0.0;
             if (columns > 1 &&
                 availableWidth > AppResponsive.waterfallMaxContentWidth + 24.0) {
@@ -838,6 +936,7 @@ class _BiListViewState<T> extends State<BiListView<T>>
                             pagingController: _pagingUpController!,
                             columns: columns,
                             horizontalMargin: horizontalMargin,
+                            isReverse: true,
                             builderDelegate: PagedChildBuilderDelegate<T>(
                               itemBuilder: _itemBuilder,
                               firstPageErrorIndicatorBuilder: (context) =>
@@ -883,12 +982,17 @@ class _BiListViewState<T> extends State<BiListView<T>>
               ),
             );
 
-            return showDesktopScrollbar
+            final Widget child = showDesktopScrollbar
                 ? Scrollbar(
                     controller: _scrollController,
                     child: scrollable,
                   )
                 : scrollable;
+
+            return WaterfallGridScope(
+              isWaterfallGrid: columns > 1,
+              child: child,
+            );
           }),
         ),
       ),

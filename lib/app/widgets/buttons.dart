@@ -1,9 +1,11 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../data/services/settings.dart';
 import '../data/services/tag.dart';
 import '../routes/routes.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/icons.dart';
 import '../utils/navigation.dart';
 import '../utils/regex.dart';
@@ -294,19 +296,25 @@ class SearchButton extends StatelessWidget {
   Future<void> _onTap(BuildContext context) async {
     onTapPrelude?.call();
 
+    final hub = DesktopInteractionHub.instance;
+    hub.pushQuickEscapeDismiss();
     final bool? result;
-    if (AppResponsive.isWide(context)) {
-      result = await showAnchoredPopover<bool>(
-        anchorContext: context,
-        width: 340.0,
-        maxHeight: 280.0,
-        placement: PopoverPlacement.below,
-        builder: (popoverContext) => _SearchPopoverContent(
-          onClose: (v) => Navigator.of(popoverContext).pop(v),
-        ),
-      );
-    } else {
-      result = await Get.dialog<bool>(_SearchDialog());
+    try {
+      if (AppResponsive.isWide(context)) {
+        result = await showAnchoredPopover<bool>(
+          anchorContext: context,
+          width: 340.0,
+          maxHeight: 280.0,
+          placement: PopoverPlacement.below,
+          builder: (popoverContext) => _SearchPopoverContent(
+            onClose: (v) => Navigator.of(popoverContext).pop(v),
+          ),
+        );
+      } else {
+        result = await Get.dialog<bool>(_SearchDialog());
+      }
+    } finally {
+      hub.popQuickEscapeDismiss();
     }
     if (result ?? false) {
       afterSearch?.call();
@@ -322,7 +330,11 @@ class SearchButton extends StatelessWidget {
 }
 
 /// 供全局快捷键（Ctrl+K / /）直接唤起的快捷查询弹窗
-Future<bool?> showQuickSearchDialog() => Get.dialog<bool>(
+Future<bool?> showQuickSearchDialog() async {
+  final hub = DesktopInteractionHub.instance;
+  hub.pushQuickEscapeDismiss();
+  try {
+    return await Get.dialog<bool>(
       Dialog(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360.0),
@@ -332,6 +344,10 @@ Future<bool?> showQuickSearchDialog() => Get.dialog<bool>(
         ),
       ),
     );
+  } finally {
+    hub.popQuickEscapeDismiss();
+  }
+}
 
 class _SearchPopoverContent extends StatefulWidget {
   final ValueSetter<bool> onClose;
@@ -518,7 +534,18 @@ class HistoryButton extends StatelessWidget {
       this.onTapPrelude,
       this.onTapEnd});
 
+  void _openInBackgroundTab() {
+    onTapPrelude?.call();
+    openNewTabBackground(HistoryController(page: 1));
+    showToast('已在新标签页后台打开历史记录页面');
+    onTapEnd?.call();
+  }
+
   void _onTap() {
+    if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+      _openInBackgroundTab();
+      return;
+    }
     onTapPrelude?.call();
     AppRoutes.toHistory();
     onTapEnd?.call();
@@ -537,21 +564,29 @@ class HistoryButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = SettingsService.to;
 
-    return ListenBuilder(
-      listenable: settings.longPressButtonToOpenNewTabListenable,
-      builder: (context, child) => settings.longPressButtonToOpenNewTab
-          ? GestureDetector(
-              onLongPress: _onLongPress,
-              child: IconButton(
+    return Listener(
+      onPointerDown: (event) {
+        if (event.kind == PointerDeviceKind.mouse &&
+            (event.buttons & kMiddleMouseButton) != 0) {
+          _openInBackgroundTab();
+        }
+      },
+      child: ListenBuilder(
+        listenable: settings.longPressButtonToOpenNewTabListenable,
+        builder: (context, child) => settings.longPressButtonToOpenNewTab
+            ? GestureDetector(
+                onLongPress: _onLongPress,
+                child: IconButton(
+                  padding: iconPadding,
+                  onPressed: _onTap,
+                  icon: Icon(Icons.history, color: iconColor),
+                ))
+            : IconButton(
                 padding: iconPadding,
                 onPressed: _onTap,
-                icon: Icon(Icons.history, color: iconColor),
-              ))
-          : IconButton(
-              padding: iconPadding,
-              onPressed: _onTap,
-              tooltip: '历史',
-              icon: Icon(Icons.history, color: iconColor)),
+                tooltip: '历史',
+                icon: Icon(Icons.history, color: iconColor)),
+      ),
     );
   }
 }
@@ -572,7 +607,18 @@ class FeedButton extends StatelessWidget {
       this.onTapPrelude,
       this.onTapEnd});
 
+  void _openInBackgroundTab() {
+    onTapPrelude?.call();
+    openNewTabBackground(FeedController(page: 1));
+    showToast('已在新标签页后台打开订阅/标签页面');
+    onTapEnd?.call();
+  }
+
   void _onTap() {
+    if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+      _openInBackgroundTab();
+      return;
+    }
     onTapPrelude?.call();
     AppRoutes.toFeed();
     onTapEnd?.call();
@@ -591,21 +637,29 @@ class FeedButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = SettingsService.to;
 
-    return ListenBuilder(
-      listenable: settings.longPressButtonToOpenNewTabListenable,
-      builder: (context, child) => settings.longPressButtonToOpenNewTab
-          ? GestureDetector(
-              onLongPress: _onLongPress,
-              child: IconButton(
+    return Listener(
+      onPointerDown: (event) {
+        if (event.kind == PointerDeviceKind.mouse &&
+            (event.buttons & kMiddleMouseButton) != 0) {
+          _openInBackgroundTab();
+        }
+      },
+      child: ListenBuilder(
+        listenable: settings.longPressButtonToOpenNewTabListenable,
+        builder: (context, child) => settings.longPressButtonToOpenNewTab
+            ? GestureDetector(
+                onLongPress: _onLongPress,
+                child: IconButton(
+                  padding: iconPadding,
+                  onPressed: _onTap,
+                  icon: Icon(Icons.rss_feed, color: iconColor),
+                ))
+            : IconButton(
                 padding: iconPadding,
                 onPressed: _onTap,
-                icon: Icon(Icons.rss_feed, color: iconColor),
-              ))
-          : IconButton(
-              padding: iconPadding,
-              onPressed: _onTap,
-              tooltip: '订阅/标签',
-              icon: Icon(Icons.rss_feed, color: iconColor)),
+                tooltip: '订阅/标签',
+                icon: Icon(Icons.rss_feed, color: iconColor)),
+      ),
     );
   }
 }

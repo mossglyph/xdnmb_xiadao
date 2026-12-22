@@ -162,11 +162,13 @@ class WideSidebar extends StatelessWidget {
                   icon: const Icon(Icons.dashboard_outlined),
                   onPressed: () => settings.wideSidebarExpanded = true,
                 ),
-                if (!showTopTabBar)
+                if (!showTopTabBar) ...[
                   const WideTabsOverviewButton(
                     placement: PopoverPlacement.right,
                     compactRail: true,
                   ),
+                  const WideLayoutModeToggleButton(),
+                ],
                 const Spacer(),
                 const SearchButton(),
                 const HistoryButton(),
@@ -268,10 +270,12 @@ class WideSidebar extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    if (!showTopTabBar)
+                    if (!showTopTabBar) ...[
                       const WideTabsOverviewButton(
                         placement: PopoverPlacement.below,
                       ),
+                      const WideLayoutModeToggleButton(),
+                    ],
                     const ForumGroupToggleAllButton(
                       visualDensity: VisualDensity.compact,
                     ),
@@ -948,7 +952,11 @@ class WideLayoutModeToggleButton extends StatelessWidget {
           color: iconColor,
         ),
         onPressed: () {
-          settings.wideLayoutMode = isSplitMode ? 1 : 0;
+          final nextMode = isSplitMode ? 1 : 0;
+          settings.wideLayoutMode = nextMode;
+          showToast(
+            nextMode == 0 ? '已切换为主从分栏' : '已切换为多列瀑布流',
+          );
         },
       );
     });

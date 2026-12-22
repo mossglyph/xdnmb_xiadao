@@ -696,7 +696,7 @@ class _ThreadBodyState extends State<ThreadBody> {
   }
 
   Widget _itemBuilder(
-      BuildContext context, PostWithPage<PostBase> postWithPage) {
+      BuildContext context, PostWithPage<PostBase> postWithPage, int index) {
     final post = postWithPage.post;
 
     if (post is _DumpTip) {
@@ -715,7 +715,7 @@ class _ThreadBodyState extends State<ThreadBody> {
     final mainPost = _controller.mainPost;
 
     final Widget item = PostInkWell(
-      key: post.isTipType ? UniqueKey() : null,
+      key: post.isTipType ? ValueKey('tip_${post.id}_$index') : null,
       post: post,
       mainPostId: mainPost?.id,
       poUserHash: mainPost?.userHash,
@@ -768,8 +768,9 @@ class _ThreadBodyState extends State<ThreadBody> {
             ]
           : null,
       mouseCursor: SystemMouseCursors.basic,
-      hoverColor:
-          Get.isDarkMode ? theme.cardColor : theme.scaffoldBackgroundColor,
+      hoverColor: theme.colorScheme.onSurface.withValues(
+        alpha: theme.brightness == Brightness.dark ? 0.05 : 0.035,
+      ),
     );
 
     return !post.isTipType
@@ -840,7 +841,7 @@ class _ThreadBodyState extends State<ThreadBody> {
                           }
                         },
                         itemBuilder: (context, post, index) =>
-                            _itemBuilder(context, post),
+                            _itemBuilder(context, post, index),
                         noItemsFoundBuilder: (context) => Center(
                           child: Text(
                             '没有串',

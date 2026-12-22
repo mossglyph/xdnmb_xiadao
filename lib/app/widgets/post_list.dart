@@ -1,5 +1,6 @@
 import 'package:anchor_scroll_controller/anchor_scroll_controller.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
 
 import '../data/services/settings.dart';
@@ -42,7 +43,15 @@ class PostListHeader extends StatelessWidget {
 }
 
 class PostListScrollController extends AnchorScrollController {
+  static const double _pageSwitchHysteresisOffset = 48.0;
+
   final ValueGetter<double>? getInitialScrollOffset;
+
+  final PostListController? _pageTrackingController;
+
+  final Map<int, AnchorItemWrapperState> _trackedItems = {};
+
+  double? _lastTrackedPageOffset;
 
   @override
   double get initialScrollOffset =>
@@ -52,20 +61,142 @@ class PostListScrollController extends AnchorScrollController {
       {this.getInitialScrollOffset,
       super.initialScrollOffset,
       super.getAnchorOffset,
-      super.onIndexChanged});
+      super.onIndexChanged})
+      : _pageTrackingController = null;
 
-  PostListScrollController.fromPostListController(PostListController controller)
-      : this(
-          getInitialScrollOffset: () =>
-              SettingsService.to.isEffectiveAutoHideAppBar
-                  ? -controller.appBarHeight
-                  : 0.0,
-          getAnchorOffset: () => SettingsService.to.isEffectiveAutoHideAppBar
-              ? controller.appBarHeight
-              : 0.0,
-          onIndexChanged: (index, userScroll) =>
-              controller.page = index.pageFromPostIndex,
-        );
+  PostListScrollController._withPageTracking(
+      {required PostListController controller,
+      this.getInitialScrollOffset,
+      super.getAnchorOffset})
+      : _pageTrackingController = controller;
+
+  factory PostListScrollController.fromPostListController(
+          PostListController controller) =>
+      PostListScrollController._withPageTracking(
+        controller: controller,
+        getInitialScrollOffset: () =>
+            SettingsService.to.isEffectiveAutoHideAppBar
+                ? -controller.appBarHeight
+                : 0.0,
+        getAnchorOffset: () => SettingsService.to.isEffectiveAutoHideAppBar
+            ? controller.appBarHeight
+            : 0.0,
+      );
+
+  @override
+  void addItem(int index, AnchorItemWrapperState state) {
+    _trackedItems[index] = state;
+    super.addItem(index, state);
+  }
+
+  @override
+  void removeItem(int index) {
+    _trackedItems.remove(index);
+    super.removeItem(index);
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    _updateTrackedPage();
+  }
+
+  /// 在多列瀑布流与单列列表中确定性地解析当前所在页码：
+  /// 遍历所有已挂载项（不依赖 `_itemMap` 的回收插入顺序），按横跨视口顶线的列数投票，
+  /// 并在相邻页接缝处施加滞回阈值，避免 2-4 列交错滚动时页码来回抖动。
+  void _updateTrackedPage() {
+    final target = _pageTrackingController;
+    if (target == null || positions.length != 1 || _trackedItems.isEmpty) {
+      return;
+    }
+
+    final position = this.position;
+    final scrollOffset = position.pixels;
+    if (scrollOffset < position.minScrollExtent ||
+        scrollOffset > position.maxScrollExtent) {
+      return;
+    }
+
+    final anchor = anchorOffset ?? 0.0;
+    final Map<int, int> pageCounts = <int, int>{};
+    int? nearestPage;
+    double nearestDistance = double.infinity;
+
+    for (final entry in _trackedItems.entries) {
+      final state = entry.value;
+      if (!state.mounted) continue;
+      final renderObject = state.context.findRenderObject();
+      if (renderObject is! RenderBox ||
+          !renderObject.attached ||
+          !renderObject.hasSize) {
+        continue;
+      }
+      final viewport = RenderAbstractViewport.maybeOf(renderObject);
+      if (viewport == null) continue;
+
+      final revealed = viewport.getOffsetToReveal(renderObject, 0.0);
+      final top = revealed.offset - anchor;
+      final bottom = top + revealed.rect.height;
+      final page = entry.key.pageFromPostIndex;
+      if (page <= 0) continue;
+
+      if (top <= scrollOffset && bottom > scrollOffset) {
+        pageCounts[page] = (pageCounts[page] ?? 0) + 1;
+      } else {
+        final dist = scrollOffset < top
+            ? (top - scrollOffset)
+            : (scrollOffset - bottom);
+        if (dist < nearestDistance ||
+            (dist == nearestDistance &&
+                nearestPage != null &&
+                page < nearestPage)) {
+          nearestDistance = dist;
+          nearestPage = page;
+        }
+      }
+    }
+
+    int? resolvedPage;
+    if (pageCounts.isNotEmpty) {
+      final currentPage = target.page;
+      final currentCount = pageCounts[currentPage] ?? 0;
+
+      int bestPage = pageCounts.keys.first;
+      int bestCount = pageCounts[bestPage]!;
+      for (final entry in pageCounts.entries) {
+        if (entry.value > bestCount ||
+            (entry.value == bestCount && entry.key < bestPage)) {
+          bestPage = entry.key;
+          bestCount = entry.value;
+        }
+      }
+
+      if (currentCount == 0) {
+        resolvedPage = bestPage;
+      } else if (bestPage != currentPage &&
+          bestCount > currentCount &&
+          (_lastTrackedPageOffset == null ||
+              (scrollOffset - _lastTrackedPageOffset!).abs() >=
+                  _pageSwitchHysteresisOffset)) {
+        resolvedPage = bestPage;
+      } else {
+        resolvedPage = currentPage;
+      }
+    } else if (nearestPage != null && nearestDistance <= 24.0) {
+      resolvedPage = nearestPage;
+    }
+
+    if (resolvedPage != null && resolvedPage != target.page) {
+      _lastTrackedPageOffset = scrollOffset;
+      target.page = resolvedPage;
+    }
+  }
+
+  @override
+  void dispose() {
+    _trackedItems.clear();
+    super.dispose();
+  }
 }
 
 typedef PostListScrollViewBuilder = Widget Function(BuildContext context,
@@ -130,7 +261,17 @@ class _PostListScrollViewState extends State<PostListScrollView> {
   void didUpdateWidget(covariant PostListScrollView oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    if (widget.scrollController != oldWidget.scrollController) {
+    final bool controllerChanged = widget.controller != oldWidget.controller;
+    final bool scrollControllerChanged =
+        widget.scrollController != oldWidget.scrollController;
+    final bool needsRecreateInternalScrollController =
+        controllerChanged && widget.scrollController == null;
+
+    if (controllerChanged) {
+      oldWidget.controller.removeListener(_addRefresh);
+    }
+
+    if (scrollControllerChanged || needsRecreateInternalScrollController) {
       _scrollController.removeListener(_setScrollDirection);
       if (oldWidget.scrollController == null) {
         if (oldWidget.controller.scrollController == _scrollController) {
@@ -146,16 +287,7 @@ class _PostListScrollViewState extends State<PostListScrollView> {
       }
     }
 
-    if (widget.controller != oldWidget.controller) {
-      oldWidget.controller.removeListener(_addRefresh);
-      if (oldWidget.scrollController == null &&
-          oldWidget.controller.scrollController == _scrollController) {
-        oldWidget.controller.scrollController = null;
-      }
-
-      if (widget.scrollController == null) {
-        widget.controller.scrollController = _scrollController;
-      }
+    if (controllerChanged) {
       widget.controller.addListener(_addRefresh);
     }
   }

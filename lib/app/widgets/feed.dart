@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:anchor_scroll_controller/anchor_scroll_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
@@ -23,16 +24,22 @@ import '../utils/extensions.dart';
 import '../utils/navigation.dart';
 import '../utils/post.dart';
 import '../utils/reference.dart';
+import '../utils/text.dart';
 import '../utils/theme.dart';
 import '../utils/time.dart';
 import '../utils/toast.dart';
+import '../utils/url.dart';
+import 'anchored_popover.dart';
 import 'bilistview.dart';
+import 'desktop_interactions.dart';
 import 'dialog.dart';
+import 'edit_post.dart';
 import 'listenable.dart';
 import 'page_view.dart';
 import 'post.dart';
 import 'post_list.dart';
 import 'tag.dart';
+import 'tagged.dart';
 import 'thread.dart';
 import 'time.dart';
 
@@ -354,6 +361,40 @@ class _FeedItemState extends State<_FeedItem> {
               );
               showToast('已在新标签页后台打开 ${_feed.toPostNumber()}');
             },
+            hoverActions: [
+              HoverQuickAction(
+                icon: Icons.open_in_new,
+                tooltip: '新标签页后台打开 (中键 / Ctrl+点击)',
+                onTap: () {
+                  openNewTabBackground(
+                    ThreadController(id: _feed.id, page: 1, mainPost: _feed),
+                  );
+                  showToast('已在新标签页后台打开 ${_feed.toPostNumber()}');
+                },
+              ),
+              HoverQuickAction(
+                icon: Icons.tag,
+                tooltip: '复制串号引用',
+                onTap: () async {
+                  await Clipboard.setData(
+                      ClipboardData(text: _feed.id.toPostReference()));
+                  showToast('已复制 ${_feed.id.toPostReference()}');
+                },
+              ),
+              HoverQuickAction(
+                icon: Icons.label_outline,
+                tooltip: '添加标签',
+                onTap: () =>
+                    postListDialog(AddOrReplacePostTagDialog(post: _feed)),
+              ),
+            ],
+            onSecondaryTapUp: (post, pos) => _showFeedContextMenu(
+              context: context,
+              globalPosition: pos,
+              controller: widget.controller,
+              post: post,
+              onDelete: () => widget.feed.isVisible = false,
+            ),
             onLongPress: (post) => postListDialog(
               _FeedDialog(
                 controller: widget.controller,
@@ -542,39 +583,74 @@ class _TagListItemState extends State<_TagListItem> {
           listenable: _listenable,
           builder: (context, child) {
             final tag = tagService.getTagData(_tagId);
+            if (tag == null) {
+              return const SizedBox.shrink();
+            }
 
-            return tag != null
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ListTile(
-                        // 为了不让 Tag 占领整行的空间
-                        title: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Tag.fromTagData(
-                            tag: tag,
-                            textStyle: AppTheme.postContentTextStyle,
-                            strutStyle: AppTheme.postContentStrutStyle,
-                          ),
-                        ),
-                        trailing: count != null
-                            ? Text('$count',
-                                style: AppTheme.postContentTextStyle,
-                                strutStyle: AppTheme.postContentStrutStyle)
-                            : null,
-                        onTap: (count == null || count > 0)
-                            ? () => AppRoutes.toTaggedPostList(tagId: _tagId)
-                            : null,
-                        onLongPress: () => postListDialog(_TagListDialog(
-                          tag: tag,
-                          count: count,
-                          onAddedTag: widget.controller.refreshPage,
-                        )),
-                      ),
-                      const Divider(height: 10.0, thickness: 1.0),
-                    ],
-                  )
-                : const SizedBox.shrink();
+            final bool canOpen = count == null || count > 0;
+            Widget tile = ListTile(
+              // 为了不让 Tag 占领整行的空间
+              title: Align(
+                alignment: Alignment.centerLeft,
+                child: Tag.fromTagData(
+                  tag: tag,
+                  textStyle: AppTheme.postContentTextStyle,
+                  strutStyle: AppTheme.postContentStrutStyle,
+                ),
+              ),
+              trailing: count != null
+                  ? Text('$count',
+                      style: AppTheme.postContentTextStyle,
+                      strutStyle: AppTheme.postContentStrutStyle)
+                  : null,
+              onTap: canOpen
+                  ? () {
+                      if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                        openNewTabBackground(
+                            TaggedPostListController(id: _tagId, page: 1));
+                        showToast('已在新标签页后台查询标签 ${tag.name}');
+                        return;
+                      }
+                      AppRoutes.toTaggedPostList(tagId: _tagId);
+                    }
+                  : null,
+              onLongPress: () => postListDialog(_TagListDialog(
+                tag: tag,
+                count: count,
+                onAddedTag: widget.controller.refreshPage,
+              )),
+            );
+
+            tile = GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onSecondaryTapUp: (details) => _showTagListContextMenu(
+                context: context,
+                globalPosition: details.globalPosition,
+                controller: widget.controller,
+                tag: tag,
+                count: count,
+              ),
+              child: tile,
+            );
+
+            if (canOpen) {
+              tile = PostMiddleClickListener(
+                onMiddleTap: () {
+                  openNewTabBackground(
+                      TaggedPostListController(id: _tagId, page: 1));
+                  showToast('已在新标签页后台查询标签 ${tag.name}');
+                },
+                child: tile,
+              );
+            }
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                tile,
+                const Divider(height: 10.0, thickness: 1.0),
+              ],
+            );
           },
         );
       },
@@ -604,6 +680,7 @@ class _TagListBody extends StatelessWidget {
           postListController: controller,
           initialPage: 1,
           canLoadMoreAtBottom: false,
+          allowWaterfall: false,
           fetch: (page) async =>
               page == 1 ? TagService.to.allTagsId.toList() : <int>[],
           itemBuilder: (context, tagId, index) =>
@@ -628,16 +705,20 @@ class FeedBody extends StatefulWidget {
   State<FeedBody> createState() => _FeedBodyState();
 }
 
-class _FeedBodyState extends State<FeedBody> {
+class _FeedBodyState extends State<FeedBody>
+    with AutomaticKeepAliveClientMixin<FeedBody> {
   late final PageController _pageController;
 
   late StreamSubscription<int> _pageIndexSubscription;
 
   late final int _initialIndex;
 
-  late final List<PostListScrollController> _scrollControllerList;
+  late List<PostListScrollController> _scrollControllerList;
 
   FeedController get _controller => widget.controller;
+
+  @override
+  bool get wantKeepAlive => true;
 
   void _updateIndex() {
     final page = _pageController.page;
@@ -689,11 +770,20 @@ class _FeedBodyState extends State<FeedBody> {
 
     if (widget.controller != oldWidget.controller) {
       _pageIndexSubscription.cancel();
-      _pageIndexSubscription =
-          widget.controller._pageIndex.listen(_onPageIndex);
-      oldWidget.controller.scrollController = null;
+      if (_scrollControllerList.contains(oldWidget.controller.scrollController)) {
+        oldWidget.controller.scrollController = null;
+      }
+      for (final scrollController in _scrollControllerList) {
+        scrollController.dispose();
+      }
+      _scrollControllerList = List.generate(
+          _feedPageCount,
+          (index) =>
+              PostListScrollController.fromPostListController(widget.controller));
       widget.controller.scrollController =
           _scrollControllerList[widget.controller.pageIndex];
+      _pageIndexSubscription =
+          widget.controller._pageIndex.listen(_onPageIndex);
     }
   }
 
@@ -702,7 +792,9 @@ class _FeedBodyState extends State<FeedBody> {
     _pageIndexSubscription.cancel();
     _pageController.removeListener(_updateIndex);
     _pageController.dispose();
-    _controller.scrollController = null;
+    if (_scrollControllerList.contains(_controller.scrollController)) {
+      _controller.scrollController = null;
+    }
     for (final scrollController in _scrollControllerList) {
       scrollController.dispose();
     }
@@ -711,7 +803,10 @@ class _FeedBodyState extends State<FeedBody> {
   }
 
   @override
-  Widget build(BuildContext context) => PostListWithTabBarOrHeader(
+  Widget build(BuildContext context) {
+    super.build(context);
+
+    return PostListWithTabBarOrHeader(
         controller: _controller,
         tabBarHeight: () => PageViewTabBar.height,
         tabBar: PageViewTabBar(
@@ -755,4 +850,198 @@ class _FeedBodyState extends State<FeedBody> {
           },
         ),
       );
+  }
+}
+
+void _showFeedContextMenu({
+  required BuildContext context,
+  required Offset globalPosition,
+  required FeedController controller,
+  required PostBase post,
+  required VoidCallback onDelete,
+}) {
+  final client = XdnmbClientService.to.client;
+
+  showCursorContextMenu(
+    context: context,
+    globalPosition: globalPosition,
+    header: post.toPostNumber(),
+    items: [
+      CursorContextMenuItem(
+        icon: Icons.tab_outlined,
+        label: '在新标签页打开',
+        onTap: () {
+          openNewTab(ThreadController(id: post.id, page: 1, mainPost: post));
+          showToast('已在新标签页打开 ${post.toPostNumber()}');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.open_in_new,
+        label: '在新标签页后台打开',
+        onTap: () {
+          openNewTabBackground(
+              ThreadController(id: post.id, page: 1, mainPost: post));
+          showToast('已在新标签页后台打开 ${post.toPostNumber()}');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.vertical_align_top,
+        label: '提升至最上方',
+        dividerBefore: true,
+        onTap: () async {
+          try {
+            await client.xdnmbDeleteFeed(post.id);
+            await client.xdnmbAddFeed(post.id);
+            showToast('提升 ${post.toPostNumber()} 至订阅最上方成功');
+            controller.refreshPage();
+          } catch (e) {
+            showToast(
+                '提升至订阅最上方失败，请手动重新订阅 ${post.toPostNumber()} ：${exceptionMessage(e)}');
+            try {
+              await client.xdnmbAddFeed(post.id);
+            } catch (e) {
+              debugPrint(
+                  '订阅 ${post.toPostNumber()} 失败：${exceptionMessage(e)}');
+            }
+          }
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.label_outline,
+        label: '添加标签',
+        onTap: () => postListDialog(AddOrReplacePostTagDialog(post: post)),
+      ),
+      CursorContextMenuItem(
+        icon: Icons.format_quote,
+        label: '复制串号引用',
+        dividerBefore: true,
+        onTap: () async {
+          await Clipboard.setData(
+              ClipboardData(text: post.id.toPostReference()));
+          showToast('已复制 ${post.id.toPostReference()}');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.copy_outlined,
+        label: '复制串的内容',
+        onTap: () async {
+          await Clipboard.setData(
+              ClipboardData(text: htmlToPlainText(context, post.content)));
+          showToast('已复制串 ${post.toPostNumber()} 的内容');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.share_outlined,
+        label: '复制分享链接',
+        onTap: () async {
+          await Clipboard.setData(
+              ClipboardData(text: Urls.threadUrl(mainPostId: post.id)));
+          showToast('已复制串 ${post.toPostNumber()} 链接');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.bookmark_remove_outlined,
+        label: '取消订阅',
+        isDestructive: true,
+        dividerBefore: true,
+        onTap: () async {
+          try {
+            await client.xdnmbDeleteFeed(post.id);
+            showToast('取消订阅 ${post.toPostNumber()} 成功');
+            onDelete();
+          } catch (e) {
+            showToast(
+                '取消订阅 ${post.toPostNumber()} 失败：${exceptionMessage(e)}');
+          }
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.flag_outlined,
+        label: '举报',
+        isDestructive: true,
+        onTap: () => AppRoutes.toEditPost(
+          postListType: PostListType.forum,
+          id: EditPost.dutyRoomId,
+          forumId: EditPost.dutyRoomId,
+          content: '${post.id.toPostReference()}\n',
+        ),
+      ),
+    ],
+  );
+}
+
+void _showTagListContextMenu({
+  required BuildContext context,
+  required Offset globalPosition,
+  required FeedController controller,
+  required TagData tag,
+  required int? count,
+}) {
+  final bool canOpen = count == null || count > 0;
+
+  showCursorContextMenu(
+    context: context,
+    globalPosition: globalPosition,
+    header: tag.name,
+    items: [
+      if (canOpen)
+        CursorContextMenuItem(
+          icon: Icons.label_outline,
+          label: '查询标签',
+          onTap: () => AppRoutes.toTaggedPostList(tagId: tag.id),
+        ),
+      if (canOpen)
+        CursorContextMenuItem(
+          icon: Icons.tab_outlined,
+          label: '在新标签页查询标签',
+          onTap: () {
+            openNewTab(TaggedPostListController(id: tag.id, page: 1));
+            showToast('已在新标签页查询标签 ${tag.name}');
+          },
+        ),
+      if (canOpen)
+        CursorContextMenuItem(
+          icon: Icons.open_in_new,
+          label: '在新标签页后台查询标签',
+          onTap: () {
+            openNewTabBackground(
+                TaggedPostListController(id: tag.id, page: 1));
+            showToast('已在新标签页后台查询标签 ${tag.name}');
+          },
+        ),
+      CursorContextMenuItem(
+        icon: Icons.edit_outlined,
+        label: '添加 / 修改标签',
+        dividerBefore: canOpen,
+        onTap: () => postListDialog(_TagListDialog(
+          tag: tag,
+          count: count,
+          onAddedTag: controller.refreshPage,
+        )),
+      ),
+      CursorContextMenuItem(
+        icon: Icons.delete_outline,
+        label: '删除标签',
+        isDestructive: true,
+        onTap: () async {
+          await postListDialog<bool>(ConfirmCancelDialog(
+            contentWidget: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('确定删除标签'),
+                Flexible(child: Tag.fromTagData(tag: tag)),
+                const Text('？'),
+              ].withSpaceBetween(width: 5.0),
+            ),
+            onConfirm: () async {
+              await TagService.to.deleteTag(tag.id);
+              showToast('删除标签 ${tag.name} 成功');
+              postListBack<bool>(result: true);
+            },
+            onCancel: () => postListBack<bool>(result: false),
+          ));
+        },
+      ),
+    ],
+  );
 }

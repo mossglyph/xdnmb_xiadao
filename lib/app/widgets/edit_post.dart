@@ -1509,6 +1509,9 @@ class InlineThreadComposerController extends ChangeNotifier {
   /// 当前右侧第 4 栏展开的标签；为 null 表示右侧常驻面板收起
   ComposerPanelTab? dockedPanelTab;
 
+  /// 模式切换前若已主动将草稿写入缓存，卸载时跳过重复覆盖，避免旧实例覆盖新实例输入
+  bool _skipSaveDraftOnDispose = false;
+
   bool get hasThread => _thread != null;
   int? get threadId => _thread?.id;
   PostList get postList => _postList;
@@ -1534,7 +1537,23 @@ class InlineThreadComposerController extends ChangeNotifier {
   }
 
   void _onTextChanged() {
+    _skipSaveDraftOnDispose = false;
     notifyListeners();
+  }
+
+  /// 将当前正在编辑的草稿立刻写入按串草稿缓存（用于切换分栏/瀑布流前避免卸载顺序竞态）
+  void saveDraftToStore({bool skipSaveOnDispose = false}) {
+    if (_thread != null) {
+      InlineThreadDraftStore.save(_thread!.id, toEditPostController());
+      if (skipSaveOnDispose) {
+        _skipSaveDraftOnDispose = true;
+      }
+    }
+  }
+
+  /// 重新声明本控制器为当前活跃的行内回复回调目标（切回标签页或弹出上层串后恢复）
+  void activateCallback() {
+    _registerCallback();
   }
 
   /// 绑定或切换到新的串详情控制器（自动保存旧串草稿并恢复新串草稿）
@@ -1567,7 +1586,7 @@ class InlineThreadComposerController extends ChangeNotifier {
       imagePath = restored.imagePath;
       imageData = restored.imageData;
       isWatermark = restored.isWatermark ?? SettingsService.to.isWatermark;
-      imageConfig = null;
+      imageConfig = restored.imageConfig?.copy();
       isAttachDeviceInfo = restored.isAttachDeviceInfo ?? true;
       isExpanded =
           titleController.text.isNotEmpty || nameController.text.isNotEmpty;
@@ -1579,11 +1598,14 @@ class InlineThreadComposerController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void unbindThread() {
+  void unbindThread({bool saveDraft = true}) {
     if (_thread != null) {
-      InlineThreadDraftStore.save(_thread!.id, toEditPostController());
+      if (saveDraft && !_skipSaveDraftOnDispose) {
+        InlineThreadDraftStore.save(_thread!.id, toEditPostController());
+      }
       _thread = null;
     }
+    _skipSaveDraftOnDispose = false;
     if (identical(EditPostCallback.inlineReply, _registeredInlineCallback)) {
       EditPostCallback.inlineReply = null;
     }
@@ -1628,6 +1650,7 @@ class InlineThreadComposerController extends ChangeNotifier {
         imagePath: imagePath,
         imageData: imageData,
         isWatermark: isWatermark,
+        imageConfig: imageConfig?.copy(),
         isAttachDeviceInfo: isAttachDeviceInfo,
       );
 
@@ -1635,6 +1658,7 @@ class InlineThreadComposerController extends ChangeNotifier {
     EditPostController result, {
     bool openEmoticonPanel = false,
   }) {
+    _skipSaveDraftOnDispose = false;
     _forumId = result.forumId ?? _forumId;
     _poUserHash = result.poUserHash ?? _poUserHash;
     titleController.text = result.title ?? '';
@@ -1645,6 +1669,7 @@ class InlineThreadComposerController extends ChangeNotifier {
     imagePath = result.imagePath;
     imageData = result.imageData;
     isWatermark = result.isWatermark ?? SettingsService.to.isWatermark;
+    imageConfig = result.imageConfig?.copy();
     isAttachDeviceInfo = result.isAttachDeviceInfo ?? true;
     isExpanded =
         titleController.text.isNotEmpty || nameController.text.isNotEmpty;
@@ -1850,11 +1875,13 @@ class InlineThreadComposerController extends ChangeNotifier {
 class InlineThreadComposerBar extends StatefulWidget {
   final InlineThreadComposerController controller;
   final bool canDockRightPanel;
+  final bool dropEnabled;
 
   const InlineThreadComposerBar({
     super.key,
     required this.controller,
     required this.canDockRightPanel,
+    this.dropEnabled = true,
   });
 
   @override
@@ -1938,6 +1965,7 @@ class _InlineThreadComposerBarState extends State<InlineThreadComposerBar> {
             widget.canDockRightPanel ? _c.dockedPanelTab : null;
 
         return DesktopImageDropTarget(
+          enabled: widget.dropEnabled,
           textController: _c.contentController,
           onImageImported: (img) => _c.setImage(
             bytes: img.bytes,
@@ -2319,6 +2347,8 @@ class EditPost extends StatefulWidget {
 
   final bool? isWatermark;
 
+  final ImageConfig? imageConfig;
+
   final String? reportReason;
 
   final bool? isAttachDeviceInfo;
@@ -2328,6 +2358,10 @@ class EditPost extends StatefulWidget {
 
   /// 自定义提交后关闭回调（不提供时默认执行 `Get.back(result: true)`）
   final VoidCallback? onSubmitted;
+
+  /// 组件销毁前同步快照当前草稿与提交态（防止 0ms 退场动画下 `EditPostCallback.bottomSheet` 提前清空丢失草稿提示）
+  final void Function(EditPostController draft, bool isPosted)?
+      onDisposeSnapshot;
 
   const EditPost({
     super.key,
@@ -2342,10 +2376,12 @@ class EditPost extends StatefulWidget {
     this.imagePath,
     this.imageData,
     this.isWatermark,
+    this.imageConfig,
     this.reportReason,
     this.isAttachDeviceInfo,
     this.onClose,
     this.onSubmitted,
+    this.onDisposeSnapshot,
   });
 
   EditPost.fromController({
@@ -2355,6 +2391,7 @@ class EditPost extends StatefulWidget {
     EditPostLayoutMode? layoutMode,
     VoidCallback? onClose,
     VoidCallback? onSubmitted,
+    void Function(EditPostController draft, bool isPosted)? onDisposeSnapshot,
   }) : this(
           key: key,
           postList: PostList(
@@ -2371,10 +2408,12 @@ class EditPost extends StatefulWidget {
           imagePath: controller.imagePath,
           imageData: controller.imageData,
           isWatermark: controller.isWatermark,
+          imageConfig: controller.imageConfig,
           reportReason: controller.reportReason,
           isAttachDeviceInfo: controller.isAttachDeviceInfo,
           onClose: onClose,
           onSubmitted: onSubmitted,
+          onDisposeSnapshot: onDisposeSnapshot,
         );
 
   @override
@@ -2440,6 +2479,7 @@ class _EditPostState extends State<EditPost> {
         imagePath: _imagePath.value,
         imageData: _imageData.value,
         isWatermark: _isWatermark.value,
+        imageConfig: _imageConfig.value?.copy(),
         reportReason: _reportReason.value,
         isAttachDeviceInfo: _isAttachDeviceInfo.value,
       );
@@ -2697,8 +2737,9 @@ class _EditPostState extends State<EditPost> {
     final bool hasHeaderFields = (widget.title?.isNotEmpty ?? false) ||
         (widget.name?.isNotEmpty ?? false);
     _isExpanded = (hasHeaderFields ||
-            _mode == EditPostLayoutMode.dockedPane ||
-            _mode == EditPostLayoutMode.wideDialog)
+            ((_mode == EditPostLayoutMode.dockedPane ||
+                    _mode == EditPostLayoutMode.wideDialog) &&
+                widget.postList.postListType.isForumType))
         .obs;
 
     _imagePath = RxnString(widget.imagePath);
@@ -2709,7 +2750,7 @@ class _EditPostState extends State<EditPost> {
                 ? SettingsService.to.isWatermark
                 : false))
         .obs;
-    _imageConfig = Rxn(null);
+    _imageConfig = Rxn(widget.imageConfig?.copy());
     _reportReason = RxnString(widget.reportReason);
     _isAttachDeviceInfo = (widget.isAttachDeviceInfo ?? true).obs;
 
@@ -2746,10 +2787,21 @@ class _EditPostState extends State<EditPost> {
       );
       EditPostCallback.bottomSheet = _registeredCallback;
     }
+
+    if (_mode == EditPostLayoutMode.wideDialog ||
+        _mode == EditPostLayoutMode.dockedPane ||
+        _mode == EditPostLayoutMode.fullPage) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _contentFocusNode.requestFocus();
+        }
+      });
+    }
   }
 
   @override
   void dispose() {
+    widget.onDisposeSnapshot?.call(_toController(), _isPosted);
     if (_mode == EditPostLayoutMode.fullPage) {
       if (identical(EditPostCallback.page, _registeredCallback)) {
         EditPostCallback.page = null;
@@ -2872,6 +2924,7 @@ class _EditPostState extends State<EditPost> {
                           _imageData.value = result.imageData;
                           _isWatermark.value = result.isWatermark ??
                               SettingsService.to.isWatermark;
+                          _imageConfig.value = result.imageConfig?.copy();
                           _reportReason.value = result.reportReason;
                           _isAttachDeviceInfo.value =
                               result.isAttachDeviceInfo ?? true;
