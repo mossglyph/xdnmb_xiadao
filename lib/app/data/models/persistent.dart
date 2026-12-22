@@ -20,4 +20,10 @@ abstract class PersistentData {
   static const String imageHashSalt = 'imageHashSalt';
 
   static const String recentTags = 'recentTags';
+
+  static const String recentEmoticons = 'recentEmoticons';
+
+  static const String lastEmoticonCategory = 'lastEmoticonCategory';
+
+  static const String wideComposerSidePanelOpen = 'wideComposerSidePanelOpen';
 }

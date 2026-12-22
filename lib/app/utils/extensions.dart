@@ -128,19 +128,43 @@ extension PostExtension on PostBase {
 
 extension TextEditingControllerExtension on TextEditingController {
   void insertText(String text, [int? offset]) {
-    final cursor = selection.baseOffset;
+    final start = selection.start;
+    final end = selection.end;
 
-    if (cursor < 0) {
+    if (start < 0 || end < 0 || start > this.text.length || end > this.text.length) {
+      final base = this.text.length;
+      final newText = '${this.text}$text';
       value = TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(offset: offset ?? text.length));
+        text: newText,
+        selection: TextSelection.collapsed(
+          offset: (base + (offset ?? text.length)).clamp(0, newText.length),
+        ),
+      );
     } else {
-      final newText =
-          this.text.replaceRange(selection.start, selection.end, text);
+      final newText = this.text.replaceRange(start, end, text);
       value = TextEditingValue(
-          text: newText,
-          selection: TextSelection.collapsed(
-              offset: cursor + (offset ?? text.length)));
+        text: newText,
+        selection: TextSelection.collapsed(
+          offset: (start + (offset ?? text.length)).clamp(0, newText.length),
+        ),
+      );
+    }
+  }
+
+  /// 将当前选中文字包裹在 [prefix] 与 [suffix] 之间；若无选区则插入并将光标置于中间
+  void wrapSelection(String prefix, String suffix) {
+    final start = selection.start;
+    final end = selection.end;
+    if (start >= 0 && end > start && end <= text.length) {
+      final selected = text.substring(start, end);
+      final wrapped = '$prefix$selected$suffix';
+      final newText = text.replaceRange(start, end, wrapped);
+      value = TextEditingValue(
+        text: newText,
+        selection: TextSelection.collapsed(offset: start + wrapped.length),
+      );
+    } else {
+      insertText('$prefix$suffix', prefix.length);
     }
   }
 }

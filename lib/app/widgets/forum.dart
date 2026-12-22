@@ -25,14 +25,17 @@ import '../utils/text.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
 import '../utils/url.dart';
+import 'anchored_popover.dart';
 import 'bilistview.dart';
 import 'dialog.dart';
+import 'edit_post.dart';
 import 'forum_name.dart';
 import 'guide.dart';
 import 'listenable.dart';
 import 'post.dart';
 import 'post_list.dart';
 import 'reference.dart';
+import 'thread.dart';
 
 abstract class ForumTypeController extends PostListController {
   @override
@@ -386,6 +389,13 @@ class _ForumBodyState extends State<ForumBody> {
                             onLongPress: (post) => postListDialog(
                               _ForumDialog(controller: controller, post: post),
                             ),
+                            onSecondaryTapUp: (post, pos) =>
+                                _showForumContextMenu(
+                              context: context,
+                              globalPosition: pos,
+                              controller: controller,
+                              post: post,
+                            ),
                           ),
                         );
                       },
@@ -411,4 +421,155 @@ class _ForumBodyState extends State<ForumBody> {
       ),
     );
   }
+}
+
+void _showForumContextMenu({
+  required BuildContext context,
+  required Offset globalPosition,
+  required ForumTypeController controller,
+  required PostBase post,
+}) {
+  showCursorContextMenu(
+    context: context,
+    globalPosition: globalPosition,
+    header: post.toPostNumber(),
+    items: [
+      CursorContextMenuItem(
+        icon: Icons.rss_feed,
+        label: '订阅此串',
+        onTap: () async {
+          try {
+            await XdnmbClientService.to.client.xdnmbAddFeed(post.id);
+            showToast('订阅 ${post.toPostNumber()} 成功');
+          } catch (e) {
+            showToast('订阅 ${post.toPostNumber()} 失败：${exceptionMessage(e)}');
+          }
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.tab_outlined,
+        label: '在新标签页打开',
+        onTap: () {
+          openNewTab(ThreadController(id: post.id, page: 1, mainPost: post));
+          showToast('已在新标签页打开 ${post.toPostNumber()}');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.open_in_new,
+        label: '在新标签页后台打开',
+        onTap: () {
+          openNewTabBackground(
+              ThreadController(id: post.id, page: 1, mainPost: post));
+          showToast('已在新标签页后台打开 ${post.toPostNumber()}');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.label_outline,
+        label: '添加标签',
+        dividerBefore: true,
+        onTap: () => postListDialog(AddOrReplacePostTagDialog(post: post)),
+      ),
+      CursorContextMenuItem(
+        icon: Icons.format_quote,
+        label: '复制串号引用',
+        onTap: () async {
+          await Clipboard.setData(
+              ClipboardData(text: post.id.toPostReference()));
+          showToast('已复制 ${post.id.toPostReference()}');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.copy_outlined,
+        label: '复制串的内容',
+        onTap: () async {
+          await Clipboard.setData(
+              ClipboardData(text: htmlToPlainText(context, post.content)));
+          showToast('已复制串 ${post.toPostNumber()} 的内容');
+        },
+      ),
+      CursorContextMenuItem(
+        icon: Icons.share_outlined,
+        label: '复制分享链接',
+        onTap: () async {
+          await Clipboard.setData(
+              ClipboardData(text: Urls.threadUrl(mainPostId: post.id)));
+          showToast('已复制串 ${post.toPostNumber()} 链接');
+        },
+      ),
+      if (controller.isTimeline && post.forumId != null)
+        CursorContextMenuItem(
+          icon: Icons.block_outlined,
+          label: '屏蔽所属版块',
+          isDestructive: true,
+          dividerBefore: true,
+          onTap: () async {
+            final forumId = post.forumId!;
+            final result = await postListDialog<bool>(ConfirmCancelDialog(
+              contentWidget: ForumName(
+                forumId: forumId,
+                leading: '确定屏蔽版块 ',
+                trailing: ' ？',
+                fallbackText: '确定屏蔽版块？',
+                maxLines: 1,
+              ),
+              onConfirm: () => postListBack<bool>(result: true),
+              onCancel: () => postListBack<bool>(result: false),
+            ));
+            if (result ?? false) {
+              await BlacklistService.to
+                  .blockForum(forumId: forumId, timelineId: controller.id);
+              final forumText = htmlToPlainText(
+                  Get.context!, ForumListService.to.forumName(forumId) ?? '');
+              showToast('屏蔽版块 $forumText');
+            }
+          },
+        ),
+      if (!post.isAdmin)
+        CursorContextMenuItem(
+          icon: Icons.visibility_off_outlined,
+          label: '屏蔽串号',
+          isDestructive: true,
+          dividerBefore: !(controller.isTimeline && post.forumId != null),
+          onTap: () async {
+            final result = await postListDialog<bool>(ConfirmCancelDialog(
+              content: '确定屏蔽串号 ${post.toPostNumber()} ？',
+              onConfirm: () => postListBack<bool>(result: true),
+              onCancel: () => postListBack<bool>(result: false),
+            ));
+            if (result ?? false) {
+              await BlacklistService.to.blockPost(post.id);
+              showToast('屏蔽串号 ${post.toPostNumber()}');
+            }
+          },
+        ),
+      if (!post.isAdmin)
+        CursorContextMenuItem(
+          icon: Icons.person_off_outlined,
+          label: '屏蔽饼干',
+          isDestructive: true,
+          onTap: () async {
+            final result = await postListDialog<bool>(ConfirmCancelDialog(
+              content: '确定屏蔽饼干 ${post.userHash} ？',
+              onConfirm: () => postListBack<bool>(result: true),
+              onCancel: () => postListBack<bool>(result: false),
+            ));
+            if (result ?? false) {
+              await BlacklistService.to.blockUser(post.userHash);
+              showToast('屏蔽饼干 ${post.userHash}');
+            }
+          },
+        ),
+      CursorContextMenuItem(
+        icon: Icons.flag_outlined,
+        label: '举报',
+        isDestructive: true,
+        onTap: () => AppRoutes.toEditPost(
+          postListType: PostListType.forum,
+          id: EditPost.dutyRoomId,
+          forumId: EditPost.dutyRoomId,
+          content: '${post.id.toPostReference()}\n',
+        ),
+      ),
+    ],
+  );
 }

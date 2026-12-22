@@ -94,131 +94,199 @@ class _ReferenceCardState extends State<ReferenceCard> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-        builder: (context, constraints) => ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: AppResponsive.composerDialogMaxWidth,
-          ),
-          child: Card(
-          margin: const EdgeInsets.symmetric(horizontal: 20.0),
-          child: Padding(
-            padding: const EdgeInsets.all(5.0),
-            child: FutureBuilder<ReferenceWithData>(
-              future: _getReference,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.done &&
-                    snapshot.hasData) {
-                  final referenceData = snapshot.data!;
-                  final reference = referenceData.reference;
-                  final data = referenceData.data;
-                  final mainPostId = data.mainPostId;
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
 
-                  return ListenBuilder(
-                    listenable:
-                        BlacklistService.to.postAndUserBlacklistNotifier,
-                    builder: (context, child) {
-                      final isVisible = (!reference.isBlocked()).obs;
-
-                      return Obx(
-                        () => isVisible.value
-                            ? Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  PostInkWell(
-                                    post: reference,
-                                    poUserHash: widget.poUserHash,
-                                    onTapLink: (context, link, text) =>
-                                        parseUrl(
-                                            url: link,
-                                            mainPostId: widget.mainPostId,
-                                            poUserHash: widget.poUserHash),
-                                    canTapHiddenText: true,
-                                    allowShowLargeImageInPlace: false,
-                                    showForumName: false,
-                                    showReplyCount: false,
-                                    showPoTag: true,
-                                    contentMaxHeight:
-                                        constraints.maxHeight * 0.5,
-                                    onTap: (post) {},
-                                    onLongPress: (post) => postListDialog(
-                                        _ReferenceDialog(
-                                            post: post,
-                                            mainPostId: mainPostId)),
-                                    mouseCursor: SystemMouseCursors.basic,
-                                    hoverColor: Theme.of(context).cardColor,
-                                  ),
-                                  if (mainPostId != null &&
-                                      mainPostId != widget.mainPostId)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                          right: 5.0, bottom: 5.0),
-                                      child: TextButton(
-                                        onPressed: () {
-                                          popAllPopup();
-                                          AppRoutes.toThread(
-                                            mainPostId: mainPostId,
-                                            page: data.page ?? 1,
-                                            jumpToId: (!data.isMainPost &&
-                                                    data.page != null)
-                                                ? reference.id
-                                                : null,
-                                            mainPost: reference.id == mainPostId
-                                                ? reference
-                                                : null,
-                                          );
-                                        },
-                                        child: const Text('跳转原串'),
-                                      ),
-                                    ),
-                                ],
-                              )
-                            : GestureDetector(
-                                onTap: () => isVisible.value = true,
-                                child: const Text(
-                                  '本串已被屏蔽，点击查看内容',
-                                  style: AppTheme.boldRed,
-                                ),
-                              ),
-                      );
-                    },
-                  );
-                }
-
-                if (snapshot.connectionState == ConnectionState.done &&
-                    snapshot.hasError) {
-                  final error = exceptionMessage(snapshot.error!);
-                  // 防止重复出现错误
-                  if (error != errorMessage) {
-                    showToast(error);
-                    errorMessage = error;
-                  }
-
-                  return GestureDetector(
-                    onTap: () {
-                      if (mounted) {
-                        setState(() {
-                          errorMessage = null;
-                          _setGetReference();
-                        });
-                      }
-                    },
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('错误：$error', style: AppTheme.boldRed),
-                        const Text('加载失败，点击重试', style: AppTheme.boldRed),
-                      ],
-                    ),
-                  );
-                }
-
-                return const CircularProgressIndicator();
-              },
+    return LayoutBuilder(
+      builder: (context, constraints) => ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: AppResponsive.composerDialogMaxWidth,
+        ),
+        child: Card(
+          margin: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 16.0),
+          elevation: 10.0,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14.0),
+            side: BorderSide(
+              color: theme.dividerColor.withValues(alpha: isDark ? 0.45 : 0.3),
             ),
           ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.fromLTRB(14.0, 6.0, 6.0, 6.0),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.04)
+                      : Colors.black.withValues(alpha: 0.03),
+                  border: Border(
+                    bottom: BorderSide(
+                      color: theme.dividerColor.withValues(alpha: 0.3),
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.format_quote_rounded,
+                      size: 16.0,
+                      color: theme.colorScheme.primary,
+                    ),
+                    const SizedBox(width: 6.0),
+                    Text(
+                      '引用预览 ${widget.postId.toPostNumber()}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: '关闭',
+                      icon: const Icon(Icons.close, size: 18.0),
+                      onPressed: () => postListBack(),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(6.0),
+                child: FutureBuilder<ReferenceWithData>(
+                  future: _getReference,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.done &&
+                        snapshot.hasData) {
+                      final referenceData = snapshot.data!;
+                      final reference = referenceData.reference;
+                      final data = referenceData.data;
+                      final mainPostId = data.mainPostId;
+
+                      return ListenBuilder(
+                        listenable:
+                            BlacklistService.to.postAndUserBlacklistNotifier,
+                        builder: (context, child) {
+                          final isVisible = (!reference.isBlocked()).obs;
+
+                          return Obx(
+                            () => isVisible.value
+                                ? Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      PostInkWell(
+                                        post: reference,
+                                        poUserHash: widget.poUserHash,
+                                        onTapLink: (context, link, text) =>
+                                            parseUrl(
+                                                url: link,
+                                                mainPostId: widget.mainPostId,
+                                                poUserHash: widget.poUserHash),
+                                        canTapHiddenText: true,
+                                        allowShowLargeImageInPlace: false,
+                                        showForumName: false,
+                                        showReplyCount: false,
+                                        showPoTag: true,
+                                        contentMaxHeight:
+                                            constraints.maxHeight * 0.56,
+                                        onTap: (post) {},
+                                        onLongPress: (post) => postListDialog(
+                                            _ReferenceDialog(
+                                                post: post,
+                                                mainPostId: mainPostId)),
+                                        mouseCursor: SystemMouseCursors.basic,
+                                        hoverColor: theme.cardColor,
+                                      ),
+                                      if (mainPostId != null &&
+                                          mainPostId != widget.mainPostId)
+                                        Padding(
+                                          padding: const EdgeInsets.only(
+                                              right: 6.0, bottom: 4.0),
+                                          child: TextButton.icon(
+                                            onPressed: () {
+                                              popAllPopup();
+                                              AppRoutes.toThread(
+                                                mainPostId: mainPostId,
+                                                page: data.page ?? 1,
+                                                jumpToId: (!data.isMainPost &&
+                                                        data.page != null)
+                                                    ? reference.id
+                                                    : null,
+                                                mainPost:
+                                                    reference.id == mainPostId
+                                                        ? reference
+                                                        : null,
+                                              );
+                                            },
+                                            icon: const Icon(
+                                                Icons.open_in_new,
+                                                size: 15.0),
+                                            label: const Text('跳转原串'),
+                                          ),
+                                        ),
+                                    ],
+                                  )
+                                : Padding(
+                                    padding: const EdgeInsets.all(14.0),
+                                    child: GestureDetector(
+                                      onTap: () => isVisible.value = true,
+                                      child: const Text(
+                                        '本串已被屏蔽，点击查看内容',
+                                        style: AppTheme.boldRed,
+                                      ),
+                                    ),
+                                  ),
+                          );
+                        },
+                      );
+                    }
+
+                    if (snapshot.connectionState == ConnectionState.done &&
+                        snapshot.hasError) {
+                      final error = exceptionMessage(snapshot.error!);
+                      if (error != errorMessage) {
+                        showToast(error);
+                        errorMessage = error;
+                      }
+
+                      return Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: GestureDetector(
+                          onTap: () {
+                            if (mounted) {
+                              setState(() {
+                                errorMessage = null;
+                                _setGetReference();
+                              });
+                            }
+                          },
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text('错误：$error', style: AppTheme.boldRed),
+                              const SizedBox(height: 4.0),
+                              const Text('加载失败，点击重试', style: AppTheme.boldRed),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+
+                    return const Padding(
+                      padding: EdgeInsets.all(24.0),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
-        ),
-      );
+      ),
+    );
+  }
 }

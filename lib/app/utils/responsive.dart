@@ -21,10 +21,26 @@ abstract class AppResponsive {
   static const double settingsMaxWidth = 760.0;
 
   /// 弹窗默认最大宽度
-  static const double dialogMaxWidth = 560.0;
+  static const double dialogMaxWidth = 520.0;
 
-  /// 宽屏发串悬浮窗最大宽度
+  /// 宽屏单栏发串悬浮窗最大宽度
   static const double composerDialogMaxWidth = 640.0;
+
+  /// 宽屏双栏发串弹窗最大宽度（左编辑区 + 右侧表情/工具常驻栏，仿 Telegram Desktop）
+  static const double wideComposerDualPaneMaxWidth = 980.0;
+
+  /// 允许发串弹窗/独立编辑页自动展开左右双栏的最小窗口宽度
+  static const double wideComposerDualPaneMinWidth = 900.0;
+
+  /// 主从分栏右侧允许展开 Telegram 风格独立表情/工具侧边栏（第 4 栏）的最小窗口宽度
+  static const double dockedPanelMinWidth = 1120.0;
+
+  /// Telegram 风格右侧常驻表情/工具面板宽度
+  static const double rightPanelWidth = 348.0;
+
+  /// 锚定悬浮气泡面板（Popover）默认宽度与最大高度
+  static const double popoverWidth = 360.0;
+  static const double popoverMaxHeight = 440.0;
 
   static bool isCompactWidth(double width) => width < compactMaxWidth;
 
@@ -32,11 +48,19 @@ abstract class AppResponsive {
 
   static bool useDockedSidebar(double width) => width >= splitViewMinWidth;
 
+  static bool canUseDualPaneComposer(double width) =>
+      width >= wideComposerDualPaneMinWidth;
+
+  static bool canDockRightPanel(double width) => width >= dockedPanelMinWidth;
+
   static bool isCompact(BuildContext context) =>
       isCompactWidth(MediaQuery.sizeOf(context).width);
 
   static bool isWide(BuildContext context) =>
       MediaQuery.sizeOf(context).width >= splitViewMinWidth;
+
+  static bool canDockRightPanelInContext(BuildContext context) =>
+      canDockRightPanel(MediaQuery.sizeOf(context).width);
 
   /// 计算瀑布流列数（基于居中限宽后的有效宽度，默认控制在 2～3 列，最多不超过 4 列）
   static int waterfallColumns({

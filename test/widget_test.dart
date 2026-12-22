@@ -1,17 +1,24 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
+import 'package:nmbxd/app/data/models/controller.dart';
+import 'package:nmbxd/app/data/models/emoticon.dart';
 import 'package:nmbxd/app/data/models/forum.dart';
 import 'package:nmbxd/app/data/models/post.dart';
 import 'package:nmbxd/app/data/models/reply.dart';
 import 'package:nmbxd/app/data/models/tagged_post.dart';
 import 'package:nmbxd/app/data/services/forum.dart';
 import 'package:nmbxd/app/data/services/settings.dart';
+import 'package:nmbxd/app/modules/edit_post.dart';
 import 'package:nmbxd/app/utils/extensions.dart';
 import 'package:nmbxd/app/utils/http_client.dart';
 import 'package:nmbxd/app/utils/responsive.dart';
 import 'package:nmbxd/app/utils/theme.dart';
+import 'package:nmbxd/app/widgets/anchored_popover.dart';
 import 'package:nmbxd/app/widgets/bilistview.dart';
+import 'package:nmbxd/app/widgets/composer_panel.dart';
+import 'package:nmbxd/app/widgets/edit_post.dart';
 import 'package:nmbxd/app/widgets/guide.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
@@ -450,6 +457,401 @@ void main() {
           'Source Han Sans SC');
       expect(AppTheme.theme.textTheme.bodyMedium?.fontFamilyFallback,
           contains('Go Noto CJKCore'));
+    });
+  });
+
+  group('Telegram-style large-screen popups, emoticon panel & composer helpers',
+      () {
+    test('evaluates right docked panel and dual-pane composer breakpoints', () {
+      expect(AppResponsive.canUseDualPaneComposer(899), isFalse);
+      expect(AppResponsive.canUseDualPaneComposer(900), isTrue);
+      expect(AppResponsive.canDockRightPanel(1119), isFalse);
+      expect(AppResponsive.canDockRightPanel(1120), isTrue);
+    });
+
+    test('insertText preserves existing text when unfocused & wrapSelection wraps text',
+        () {
+      final controller = TextEditingController(text: '>>No.123456\n');
+      addTearDown(controller.dispose);
+      controller.selection = const TextSelection.collapsed(offset: -1);
+
+      controller.insertText('|∀ﾟ');
+      expect(controller.text, '>>No.123456\n|∀ﾟ');
+      expect(controller.selection.baseOffset, controller.text.length);
+
+      controller.selection = const TextSelection(baseOffset: 0, extentOffset: 11);
+      controller.wrapSelection('[h]', '[/h]');
+      expect(controller.text, '[h]>>No.123456[/h]\n|∀ﾟ');
+
+      controller.selection =
+          TextSelection.collapsed(offset: controller.text.length);
+      controller.wrapSelection('[h]', '[/h]');
+      expect(controller.text, '[h]>>No.123456[/h]\n|∀ﾟ[h][/h]');
+      expect(controller.selection.baseOffset, controller.text.length - 4);
+    });
+
+    test('computeAnchoredPopoverLayout clamps within viewport and auto-flips',
+        () {
+      final layoutAbove = computeAnchoredPopoverLayout(
+        viewport: const Size(1280, 800),
+        anchor: const Rect.fromLTWH(1150, 740, 40, 40),
+        width: 360,
+        maxHeight: 420,
+        placement: PopoverPlacement.above,
+      );
+      expect(layoutAbove.left + layoutAbove.width, lessThanOrEqualTo(1280 - 12));
+      expect(layoutAbove.top, greaterThanOrEqualTo(12));
+      expect(layoutAbove.scaleAlignment.y, 1.0);
+
+      // 锚点紧贴顶部时，优先上方应自动翻转为下方
+      final flippedBelow = computeAnchoredPopoverLayout(
+        viewport: const Size(1280, 800),
+        anchor: const Rect.fromLTWH(600, 20, 40, 36),
+        width: 300,
+        maxHeight: 300,
+        placement: PopoverPlacement.above,
+      );
+      expect(flippedBelow.scaleAlignment.y, -1.0);
+      expect(flippedBelow.top, greaterThanOrEqualTo(56));
+    });
+
+    test('ComposerEmoticonCatalog categorizes kaomoji vs ASCII art and searches',
+        () {
+      expect(ComposerEmoticonCatalog.classicKaomoji, isNotEmpty);
+      expect(
+        ComposerEmoticonCatalog.classicKaomoji
+            .every((e) => !ComposerEmoticonCatalog.isAsciiArt(e)),
+        isTrue,
+      );
+      final arts = ComposerEmoticonCatalog.asciiArt(includeBlueIsland: true);
+      expect(arts.any((e) => e.name == '举高高'), isTrue);
+      expect(arts.any((e) => e.name == '大嘘'), isTrue);
+      expect(arts.every(ComposerEmoticonCatalog.isAsciiArt), isTrue);
+
+      final hits = ComposerEmoticonCatalog.search(
+        query: '举高高',
+        customEmoticons: const <EmoticonData>[],
+        includeBlueIsland: true,
+      );
+      expect(hits.map((e) => e.name), contains('举高高'));
+
+      final recents = ComposerEmoticonCatalog.resolveRecent(
+        recentTexts: ['|∀ﾟ', '( ﾟ∀。)'],
+        customEmoticons: const <EmoticonData>[],
+        includeBlueIsland: true,
+      );
+      expect(recents.map((e) => e.text).toList(), ['|∀ﾟ', '( ﾟ∀。)']);
+    });
+
+    test('fixed-column kaomoji grid computes spans and packs multi-column items',
+        () {
+      // 348px 侧边栏减去左右 20px 内边距 = 328px -> 固定 3 列
+      expect(computeEmoticonGridColumns(availableWidth: 328), 3);
+      // 宽区域 420px -> 固定 4 列
+      expect(computeEmoticonGridColumns(availableWidth: 420), 4);
+
+      const double slotWidth = 105.0;
+      const double spacing = 6.0;
+      expect(
+        computeEmoticonGridSpan(
+          contentWidth: 50,
+          slotWidth: slotWidth,
+          spacing: spacing,
+          columns: 3,
+        ),
+        1,
+      );
+      expect(
+        computeEmoticonGridSpan(
+          contentWidth: 160,
+          slotWidth: slotWidth,
+          spacing: spacing,
+          columns: 3,
+        ),
+        2,
+      );
+      expect(
+        computeEmoticonGridSpan(
+          contentWidth: 260,
+          slotWidth: slotWidth,
+          spacing: spacing,
+          columns: 3,
+        ),
+        3,
+      );
+
+      final a = EmoticonData(name: 'a', text: 'a');
+      final b = EmoticonData(name: 'b', text: 'b');
+      final wide = EmoticonData(name: 'wide', text: 'wide');
+      final c = EmoticonData(name: 'c', text: 'c');
+
+      // densePack=true: 窄项 c 自动补齐第 1 行剩余 1 格，wide 占满第 2 行前 2 格
+      final denseRows = packEmoticonGridRows(
+        cells: [
+          EmoticonGridCell(emoticon: a, span: 1),
+          EmoticonGridCell(emoticon: b, span: 1),
+          EmoticonGridCell(emoticon: wide, span: 2),
+          EmoticonGridCell(emoticon: c, span: 1),
+        ],
+        columns: 3,
+        densePack: true,
+      );
+      expect(denseRows.length, 2);
+      expect(denseRows[0].map((e) => e.emoticon.name).toList(), ['a', 'b', 'c']);
+      expect(denseRows[1].map((e) => e.emoticon.name).toList(), ['wide']);
+      expect(denseRows[1].first.span, 2);
+
+      // densePack=false（最近使用）严格保序
+      final strictRows = packEmoticonGridRows(
+        cells: [
+          EmoticonGridCell(emoticon: a, span: 1),
+          EmoticonGridCell(emoticon: b, span: 1),
+          EmoticonGridCell(emoticon: wide, span: 2),
+          EmoticonGridCell(emoticon: c, span: 1),
+        ],
+        columns: 3,
+        densePack: false,
+      );
+      expect(strictRows.length, 2);
+      expect(strictRows[0].map((e) => e.emoticon.name).toList(), ['a', 'b']);
+      expect(strictRows[1].map((e) => e.emoticon.name).toList(), ['wide', 'c']);
+    });
+
+    test('computeFloatingPreviewRect places preview outside panel without overlap',
+        () {
+      // 右侧常驻栏（left=1092）时预览浮层放在面板左侧，不遮挡面板也不挤压列表高度
+      final leftOfPanel = computeFloatingPreviewRect(
+        viewport: const Size(1440, 900),
+        panelRect: const Rect.fromLTWH(1092, 42, 348, 858),
+        itemRect: const Rect.fromLTWH(1110, 620, 150, 86),
+      );
+      expect(leftOfPanel.right, lessThanOrEqualTo(1092));
+      expect(leftOfPanel.top, greaterThanOrEqualTo(12));
+      expect(leftOfPanel.bottom, lessThanOrEqualTo(900 - 12));
+
+      // 窄屏全宽底部抽屉（left=0, right=400）时预览浮层浮在卡片上方
+      final aboveBottomSheet = computeFloatingPreviewRect(
+        viewport: const Size(400, 800),
+        panelRect: const Rect.fromLTWH(0, 520, 400, 280),
+        itemRect: const Rect.fromLTWH(200, 680, 180, 86),
+      );
+      expect(aboveBottomSheet.bottom, lessThanOrEqualTo(680));
+      expect(aboveBottomSheet.left, greaterThanOrEqualTo(12));
+      expect(aboveBottomSheet.right, lessThanOrEqualTo(400 - 12));
+    });
+
+    test('InlineThreadDraftStore saves, restores, and clears per-thread drafts',
+        () {
+      const threadId = 55112233;
+      InlineThreadDraftStore.clear(threadId);
+      expect(InlineThreadDraftStore.get(threadId), isNull);
+
+      InlineThreadDraftStore.save(
+        threadId,
+        EditPostController(
+          postListType: PostListType.thread,
+          id: threadId,
+          content: '测试串内草稿',
+        ),
+      );
+      expect(InlineThreadDraftStore.get(threadId)?.content, '测试串内草稿');
+
+      InlineThreadDraftStore.clear(threadId);
+      expect(InlineThreadDraftStore.get(threadId), isNull);
+    });
+
+    testWidgets(
+        'EmoticonPickerView searches, switches categories, and inserts emoticons',
+        (tester) async {
+      String? insertedText;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: Scaffold(
+            body: SizedBox(
+              width: 360,
+              height: 460,
+              child: EmoticonPickerView(
+                includeBlueIslandOverride: true,
+                customEmoticonsOverride: const <EmoticonData>[],
+                recentTextsOverride: const <String>[],
+                onInsert: (text, [offset]) => insertedText = text,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('颜文字'), findsOneWidget);
+      expect(find.text('字符画'), findsOneWidget);
+      expect(find.text('自定义'), findsOneWidget);
+
+      await tester.tap(find.text('|∀ﾟ'));
+      await tester.pump();
+      expect(insertedText, '|∀ﾟ');
+
+      await tester.enterText(find.byType(TextField), '举高高');
+      await tester.pumpAndSettle();
+      final resultFinder = find.descendant(
+        of: find.byType(ListView),
+        matching: find.text('举高高'),
+      );
+      expect(resultFinder, findsOneWidget);
+      await tester.tap(resultFinder);
+      await tester.pump();
+      expect(insertedText, contains('举高高'));
+    });
+
+    testWidgets(
+        'hovering ASCII art card shows IgnorePointer overlay without shifting ListView height',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.centerRight,
+              child: SizedBox(
+                width: 348,
+                height: 300,
+                child: EmoticonPickerView(
+                  includeBlueIslandOverride: true,
+                  customEmoticonsOverride: const <EmoticonData>[],
+                  recentTextsOverride: const <String>[],
+                  onInsert: (_, [_]) {},
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('字符画'));
+      await tester.pumpAndSettle();
+
+      final listFinder = find.byType(ListView);
+      final heightBefore = tester.getSize(listFinder).height;
+      expect(heightBefore, greaterThan(100.0));
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+
+      final cardCenter = tester.getCenter(find.text('F5欧拉'));
+      await mouse.moveTo(cardCenter);
+      await tester.pumpAndSettle();
+
+      // 列表高度必须严格保持不变，绝不产生收缩抖动循环
+      expect(tester.getSize(listFinder).height, heightBefore);
+      // 浮层预览应当渲染出第二个同名标题（卡片标题 + 浮层预览标题）
+      expect(find.text('F5欧拉'), findsNWidgets(2));
+
+      await mouse.moveTo(const Offset(10, 10));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      expect(find.text('F5欧拉'), findsOneWidget);
+    });
+
+    testWidgets('ComposerSidePanel switches to Tools tab and inserts dice preset',
+        (tester) async {
+      ComposerPanelTab activeTab = ComposerPanelTab.emoticons;
+      String? inserted;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: Scaffold(
+            body: StatefulBuilder(
+              builder: (context, setState) => SizedBox(
+                width: AppResponsive.rightPanelWidth,
+                height: 520,
+                child: ComposerSidePanel(
+                  activeTab: activeTab,
+                  onTabChanged: (t) => setState(() => activeTab = t),
+                  onInsertText: (text, [offset]) => inserted = text,
+                  onInsertSpoiler: () => inserted = '[h][/h]',
+                  onInsertFullWidthSpace: () => inserted = '　',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('工具'));
+      await tester.pumpAndSettle();
+      expect(find.text('快捷骰子'), findsOneWidget);
+
+      await tester.tap(find.text('[1,100]'));
+      await tester.pump();
+      expect(inserted, '[1,100]');
+    });
+
+    testWidgets('showAnchoredPopover & showCursorContextMenu open and invoke action',
+        (tester) async {
+      bool menuInvoked = false;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.theme,
+          home: Scaffold(
+            body: Center(
+              child: Builder(
+                builder: (anchorCtx) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ElevatedButton(
+                      onPressed: () => showAnchoredPopover<void>(
+                        anchorContext: anchorCtx,
+                        width: 240,
+                        maxHeight: 160,
+                        builder: (_) => const Center(child: Text('气泡内容')),
+                      ),
+                      child: const Text('打开气泡'),
+                    ),
+                    const SizedBox(width: 12),
+                    ElevatedButton(
+                      onPressed: () => showCursorContextMenu(
+                        context: anchorCtx,
+                        globalPosition: const Offset(300, 300),
+                        header: 'No.10001',
+                        items: [
+                          CursorContextMenuItem(
+                            icon: Icons.reply_outlined,
+                            label: '引用回复',
+                            onTap: () => menuInvoked = true,
+                          ),
+                        ],
+                      ),
+                      child: const Text('打开右键菜单'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('打开气泡'));
+      await tester.pumpAndSettle();
+      expect(find.text('气泡内容'), findsOneWidget);
+
+      // 点击气泡外区域关闭
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('气泡内容'), findsNothing);
+
+      await tester.tap(find.text('打开右键菜单'));
+      await tester.pumpAndSettle();
+      expect(find.text('No.10001'), findsOneWidget);
+      await tester.tap(find.text('引用回复'));
+      await tester.pumpAndSettle();
+      expect(menuInvoked, isTrue);
     });
   });
 }

@@ -214,13 +214,16 @@ abstract class AppTheme {
         selectedLabelStyle:
             const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
         unselectedLabelStyle: const TextStyle(fontSize: 14.0)),
-    /* dialogTheme: DialogTheme(
-        contentTextStyle: textThemeLight.titleMedium?.copyWith(
-            fontSize: 16.0,
-            fontWeight: FontWeight.normal,
-            letterSpacing: 0.15,
-            height: 1.5)), */
-    textTheme: textThemeLight, tabBarTheme: TabBarThemeData(indicatorColor: Colors.blue),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.0)),
+      elevation: 10.0,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
+      elevation: 8.0,
+    ),
+    textTheme: textThemeLight,
+    tabBarTheme: const TabBarThemeData(indicatorColor: Colors.blue),
   );
 
   static final ThemeData darkTheme = ThemeData(
@@ -270,13 +273,16 @@ abstract class AppTheme {
         selectedLabelStyle:
             const TextStyle(fontSize: 16.0, fontWeight: FontWeight.bold),
         unselectedLabelStyle: const TextStyle(fontSize: 14.0)),
-    /* dialogTheme: DialogTheme(
-        contentTextStyle: textThemeDark.titleMedium?.copyWith(
-            fontSize: 16.0,
-            fontWeight: FontWeight.normal,
-            letterSpacing: 0.15,
-            height: 1.5)), */
-    textTheme: textThemeDark, tabBarTheme: TabBarThemeData(indicatorColor: Colors.white),
+    dialogTheme: DialogThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.0)),
+      elevation: 10.0,
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10.0)),
+      elevation: 8.0,
+    ),
+    textTheme: textThemeDark,
+    tabBarTheme: const TabBarThemeData(indicatorColor: Colors.white),
   );
 }
 

@@ -81,8 +81,14 @@ class EditPostView extends GetView<EditPostController> {
             title: Text(controller.postListType.isForumType ? '发表新串' : '回串'),
           ),
           body: ResponsivePageBody(
-            maxWidth: AppResponsive.threadMaxReadingWidth,
-            child: EditPost.fromController(controller: controller),
+            maxWidth: AppResponsive.canUseDualPaneComposer(
+                    MediaQuery.sizeOf(context).width)
+                ? 1120.0
+                : AppResponsive.threadMaxReadingWidth,
+            child: EditPost.fromController(
+              controller: controller,
+              layoutMode: EditPostLayoutMode.fullPage,
+            ),
           ),
         ),
       );

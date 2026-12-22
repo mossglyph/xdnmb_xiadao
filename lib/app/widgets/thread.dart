@@ -20,9 +20,11 @@ import '../utils/extensions.dart';
 import '../utils/history.dart';
 import '../utils/navigation.dart';
 import '../utils/post.dart';
+import '../utils/text.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
 import '../utils/url.dart';
+import 'anchored_popover.dart';
 import 'bilistview.dart';
 import 'dialog.dart';
 import 'edit_post.dart';
@@ -706,6 +708,13 @@ class _ThreadBodyState extends State<ThreadBody> {
         post: post,
         page: postWithPage.page,
       )),
+      onSecondaryTapUp: (post, pos) => _showThreadContextMenu(
+        context: context,
+        globalPosition: pos,
+        controller: _controller,
+        post: post,
+        page: postWithPage.page,
+      ),
       mouseCursor: SystemMouseCursors.basic,
       hoverColor:
           Get.isDarkMode ? theme.cardColor : theme.scaffoldBackgroundColor,
@@ -953,6 +962,13 @@ Widget _itemWithDivider(Widget widget) => Column(
 void _replyPost(ThreadTypeController controller, int postId) {
   final text = '${postId.toPostReference()}\n';
 
+  final inlineReply = EditPostCallback.inlineReply;
+  if (inlineReply != null && inlineReply.targetId == controller.id) {
+    inlineReply.insertText(text);
+    inlineReply.focusInput();
+    return;
+  }
+
   final editPostController = BottomSheetController.editPostController;
   if (editPostController.isShownRx) {
     EditPostCallback.bottomSheet?.insertText(text);
@@ -967,6 +983,13 @@ void _replyPost(ThreadTypeController controller, int postId) {
 }
 
 void _replyWithImage(ThreadTypeController controller, Uint8List imageData) {
+  final inlineReply = EditPostCallback.inlineReply;
+  if (inlineReply != null && inlineReply.targetId == controller.id) {
+    inlineReply.insertImage(imageData);
+    inlineReply.focusInput();
+    return;
+  }
+
   final editPostController = BottomSheetController.editPostController;
   if (editPostController.isShownRx) {
     EditPostCallback.bottomSheet?.insertImage(imageData);
@@ -978,4 +1001,123 @@ void _replyWithImage(ThreadTypeController controller, Uint8List imageData) {
         poUserHash: controller.mainPost?.userHash,
         imageData: imageData));
   }
+}
+
+void _showThreadContextMenu({
+  required BuildContext context,
+  required Offset globalPosition,
+  required ThreadTypeController controller,
+  required PostBase post,
+  required int page,
+}) {
+  showCursorContextMenu(
+    context: context,
+    globalPosition: globalPosition,
+    header: post.toPostNumber(),
+    items: [
+      if (!post.isTipType)
+        CursorContextMenuItem(
+          icon: Icons.reply_outlined,
+          label: '引用回复',
+          onTap: () => _replyPost(controller, post.id),
+        ),
+      if (!post.isTipType)
+        CursorContextMenuItem(
+          icon: Icons.label_outline,
+          label: '添加标签',
+          onTap: () => postListDialog(AddOrReplacePostTagDialog(post: post)),
+        ),
+      if (!post.isTipType)
+        CursorContextMenuItem(
+          icon: Icons.format_quote,
+          label: '复制串号引用',
+          dividerBefore: true,
+          onTap: () async {
+            await Clipboard.setData(
+                ClipboardData(text: post.id.toPostReference()));
+            showToast('已复制 ${post.id.toPostReference()}');
+          },
+        ),
+      CursorContextMenuItem(
+        icon: Icons.copy_outlined,
+        label: '复制内容',
+        onTap: () async {
+          await Clipboard.setData(
+              ClipboardData(text: htmlToPlainText(context, post.content)));
+          showToast(post.isNormalPost
+              ? '已复制串 ${post.toPostNumber()} 的内容'
+              : '已复制串的内容');
+        },
+      ),
+      if (!post.isTipType && controller.mainPost != null)
+        CursorContextMenuItem(
+          icon: Icons.share_outlined,
+          label: '复制分享链接',
+          onTap: () async {
+            await Clipboard.setData(ClipboardData(
+              text: Urls.threadUrl(
+                mainPostId: controller.mainPost!.id,
+                isOnlyPo: controller.isOnlyPoThread,
+                page: page != 1 ? page : null,
+                postId: post.id,
+              ),
+            ));
+            showToast('已复制串 ${controller.mainPost!.id.toPostNumber()} 链接');
+          },
+        ),
+      if (!post.isTipType && !post.isAdmin)
+        CursorContextMenuItem(
+          icon: Icons.visibility_off_outlined,
+          label: '屏蔽串号',
+          isDestructive: true,
+          dividerBefore: true,
+          onTap: () async {
+            final result = await postListDialog<bool>(ConfirmCancelDialog(
+              content: '确定屏蔽串号 ${post.toPostNumber()} ？',
+              onConfirm: () => postListBack<bool>(result: true),
+              onCancel: () => postListBack<bool>(result: false),
+            ));
+            if (result ?? false) {
+              await BlacklistService.to.blockPost(post.id);
+              if (controller.mainPost?.id == post.id) {
+                controller.refresh();
+              }
+              showToast('屏蔽串号 ${post.toPostNumber()}');
+            }
+          },
+        ),
+      if (!post.isTipType && !post.isAdmin)
+        CursorContextMenuItem(
+          icon: Icons.person_off_outlined,
+          label: '屏蔽饼干',
+          isDestructive: true,
+          onTap: () async {
+            final result = await postListDialog<bool>(ConfirmCancelDialog(
+              content: '确定屏蔽饼干 ${post.userHash} ？',
+              onConfirm: () => postListBack<bool>(result: true),
+              onCancel: () => postListBack<bool>(result: false),
+            ));
+            if (result ?? false) {
+              await BlacklistService.to.blockUser(post.userHash);
+              if (controller.mainPost?.userHash == post.userHash) {
+                controller.refresh();
+              }
+              showToast('屏蔽饼干 ${post.userHash}');
+            }
+          },
+        ),
+      if (!post.isTipType)
+        CursorContextMenuItem(
+          icon: Icons.flag_outlined,
+          label: '举报',
+          isDestructive: true,
+          onTap: () => AppRoutes.toEditPost(
+            postListType: PostListType.forum,
+            id: EditPost.dutyRoomId,
+            forumId: EditPost.dutyRoomId,
+            content: '${post.id.toPostReference()}\n',
+          ),
+        ),
+    ],
+  );
 }

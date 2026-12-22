@@ -797,6 +797,9 @@ class PostInkWell extends StatelessWidget {
   /// 长按时调用，参数是被按的串的数据
   final ValueSetter<PostBase>? onLongPress;
 
+  /// 桌面端右键点击时调用（携带全局坐标，便于在指针处弹出 Telegram 风格快捷菜单）
+  final void Function(PostBase post, Offset globalPosition)? onSecondaryTapUp;
+
   final MouseCursor? mouseCursor;
 
   final Color? hoverColor;
@@ -835,6 +838,7 @@ class PostInkWell extends StatelessWidget {
       AttachmentBuilder? footer,
       this.onTap,
       this.onLongPress,
+      this.onSecondaryTapUp,
       this.mouseCursor,
       this.hoverColor})
       : content = PostContent(
@@ -871,7 +875,12 @@ class PostInkWell extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
         onTap: onTap != null ? () => onTap!(post) : null,
         onLongPress: onLongPress != null ? () => onLongPress!(post) : null,
-        onSecondaryTap: onLongPress != null ? () => onLongPress!(post) : null,
+        onSecondaryTapUp: onSecondaryTapUp != null
+            ? (details) => onSecondaryTapUp!(post, details.globalPosition)
+            : null,
+        onSecondaryTap: (onSecondaryTapUp == null && onLongPress != null)
+            ? () => onLongPress!(post)
+            : null,
         mouseCursor: mouseCursor,
         hoverColor: hoverColor,
         child: content,
