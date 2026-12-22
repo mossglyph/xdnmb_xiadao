@@ -28,50 +28,53 @@ class XdnmbHttpClient extends IOClient {
 
   static String userAgent = 'xdnmb';
 
-  static final HttpClient _rawHttpClient = HttpClient()
-    ..connectionTimeout = SettingsService.connectionTimeoutSecond
-    ..idleTimeout = idleTimeout
-    ..findProxy = HttpClient.findProxyFromEnvironment
-    ..userAgent = userAgent
-    ..connectionFactory = (url, proxyHost, proxyPort) {
-      late final Future<ConnectionTask<Socket>> connection;
-      if (url.isScheme('https') && proxyHost == null && proxyPort == null) {
-        final port = url.hasPort ? url.port : HttpClient.defaultHttpsPort;
-        connection = SecureSocket.startConnect(url.host, port);
-      } else {
-        if (proxyHost != null && proxyPort != null) {
-          connection = Socket.startConnect(proxyHost, proxyPort);
-        } else {
-          final port = url.hasPort ? url.port : HttpClient.defaultHttpPort;
-          connection = Socket.startConnect(url.host, port);
-        }
-      }
+  static HttpClient? _rawHttpClientInstance;
 
-      connection.then(
-        (task) => task.socket.timeout(SettingsService.connectionTimeoutSecond,
-            onTimeout: () {
-          task.cancel();
+  static HttpClient get _rawHttpClient =>
+      _rawHttpClientInstance ??= HttpClient()
+        ..connectionTimeout = SettingsService.connectionTimeoutSecond
+        ..idleTimeout = idleTimeout
+        ..findProxy = HttpClient.findProxyFromEnvironment
+        ..userAgent = userAgent
+        ..connectionFactory = (url, proxyHost, proxyPort) {
+          late final Future<ConnectionTask<Socket>> connection;
+          if (url.isScheme('https') && proxyHost == null && proxyPort == null) {
+            final port = url.hasPort ? url.port : HttpClient.defaultHttpsPort;
+            connection = SecureSocket.startConnect(url.host, port);
+          } else {
+            if (proxyHost != null && proxyPort != null) {
+              connection = Socket.startConnect(proxyHost, proxyPort);
+            } else {
+              final port = url.hasPort ? url.port : HttpClient.defaultHttpPort;
+              connection = Socket.startConnect(url.host, port);
+            }
+          }
 
-          throw const SocketException('Connection timed out');
-        }),
-      );
+          connection.then(
+            (task) => task.socket.timeout(
+                SettingsService.connectionTimeoutSecond, onTimeout: () {
+              task.cancel();
 
-      return connection;
-    };
+              throw const SocketException('Connection timed out');
+            }),
+          );
+
+          return connection;
+        };
 
   static http.Client get httpClient => _client;
 
   static final XdnmbHttpClient _client = XdnmbHttpClient._internal();
 
   static void updateConnectionTimeout(Duration timeout) {
-    _rawHttpClient.connectionTimeout = timeout;
+    _rawHttpClientInstance?.connectionTimeout = timeout;
   }
 
   static Future<void> setUserAgent() async {
     XdnmbProxy.isWeb = false;
     final version = (await PackageInfo.fromPlatform()).version;
     XdnmbHttpClient.userAgent = 'xdnmb-$version';
-    _rawHttpClient.userAgent = XdnmbHttpClient.userAgent;
+    _rawHttpClientInstance?.userAgent = XdnmbHttpClient.userAgent;
   }
 
   factory XdnmbHttpClient() => _client;

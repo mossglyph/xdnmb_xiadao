@@ -261,7 +261,7 @@ class _ForumBodyState extends State<ForumBody> {
   final HashSet<int> _postIds = HashSet();
 
   void _showGuide() {
-    if (mounted && SettingsService.shouldShowGuide) {
+    if (mounted && Guide.canShowGuide(context)) {
       final scaffold = Scaffold.of(context);
       final showCase = ShowCaseWidget.of(context);
 

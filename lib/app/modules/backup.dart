@@ -5,7 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:loader_overlay/loader_overlay.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -152,8 +152,8 @@ class _BackupDialogState extends State<_BackupDialog> {
               }
               showToast('请选择备份文件的保存位置');
               // autocorrect: false
-              final path =
-                  await FilePicker.platform.getDirectoryPath(dialogTitle: 'X岛');
+              // ignore: deprecated_member_use
+              final path = await FilePicker.getDirectoryPath(dialogTitle: 'X岛');
               // autocorrect: true
               if (path != null) {
                 if (GetPlatform.isAndroid && path == '/') {
@@ -430,16 +430,16 @@ class _Restore extends StatelessWidget {
 
               try {
                 if (kIsWeb) {
-                  final result = await FilePicker.platform.pickFiles(
+                  final file = await FilePicker.pickFile(
                     dialogTitle: '霞岛EX 网页端备份',
                     type: FileType.custom,
                     allowedExtensions: ['json'],
-                    withData: true,
-                    lockParentWindow: true,
+                    windowsOptions: const WindowsOptions(lockParentWindow: true),
+                    linuxOptions: const LinuxOptions(lockParentWindow: true),
                   );
-                  if (result != null && result.files.single.bytes != null) {
-                    final decoded = json.decode(
-                            utf8.decode(result.files.single.bytes!))
+                  if (file != null) {
+                    final bytes = await file.readAsBytes();
+                    final decoded = json.decode(utf8.decode(bytes))
                         as Map<String, dynamic>;
                     Future<void> importBox(String key, String boxName) async {
                       final map = decoded[key];
@@ -466,14 +466,16 @@ class _Restore extends StatelessWidget {
                   return;
                 }
 
-                final result = await FilePicker.platform.pickFiles(
-                    dialogTitle: 'xdnmb',
-                    type: FileType.custom,
-                    allowedExtensions: ['zip'],
-                    lockParentWindow: true);
+                final file = await FilePicker.pickFile(
+                  dialogTitle: 'xdnmb',
+                  type: FileType.custom,
+                  allowedExtensions: ['zip'],
+                  windowsOptions: const WindowsOptions(lockParentWindow: true),
+                  linuxOptions: const LinuxOptions(lockParentWindow: true),
+                );
 
-                if (result != null) {
-                  final path = result.files.single.path;
+                if (file != null) {
+                  final path = file.path;
                   if (path != null) {
                     ExtractedBackupDir? backupDir;
                     try {

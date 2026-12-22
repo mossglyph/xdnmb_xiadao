@@ -44,12 +44,22 @@ abstract class AppTheme {
   static Color get inactiveSettingColor =>
       Get.isDarkMode ? const Color(0xff848284) : Colors.grey;
 
-  static final String? fontFamily =
-      SettingsService.isFixMissingFont ? 'Go Noto CJKCore' : null;
+  static const String defaultFontFamily = 'Source Han Sans SC';
+
+  static const List<String> defaultFontFamilyFallback = ['Go Noto CJKCore'];
+
+  static String? get fontFamily =>
+      SettingsService.isFixMissingFont ? defaultFontFamily : null;
+
+  static List<String>? get fontFamilyFallback =>
+      SettingsService.isFixMissingFont ? defaultFontFamilyFallback : null;
 
   static TextTheme _buildBaseTextTheme() {
     final base = (Typography.material2018(platform: defaultTargetPlatform).black)
-        .apply(fontFamily: fontFamily);
+        .apply(
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
+    );
     if (!SettingsService.isLargeScreenDevice) {
       return base;
     }
@@ -167,6 +177,7 @@ abstract class AppTheme {
         onSurface: Colors.black,
         onSecondary: Colors.white),
     fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
     appBarTheme: AppBarTheme(backgroundColor: primaryColorLight),
     progressIndicatorTheme:
         ProgressIndicatorThemeData(color: primaryColorLight),
@@ -223,6 +234,7 @@ abstract class AppTheme {
         onSurface: colorDark,
         onSecondary: colorDark),
     fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
     appBarTheme: AppBarTheme(backgroundColor: primaryColorDark),
     progressIndicatorTheme: ProgressIndicatorThemeData(color: primaryColorDark),
     textButtonTheme: TextButtonThemeData(

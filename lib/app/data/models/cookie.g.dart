@@ -8,7 +8,7 @@ part of 'cookie.dart';
 
 class CookieDataAdapter extends TypeAdapter<CookieData> {
   @override
-  final int typeId = 2;
+  final typeId = 2;
 
   @override
   CookieData read(BinaryReader reader) {
@@ -19,11 +19,11 @@ class CookieDataAdapter extends TypeAdapter<CookieData> {
     return CookieData(
       name: fields[0] as String,
       userHash: fields[1] as String,
-      id: fields[2] as int?,
+      id: (fields[2] as num?)?.toInt(),
       isDeprecated: fields[3] == null ? false : fields[3] as bool,
       note: fields[4] as String?,
       lastPostTime: fields[5] as DateTime?,
-      colorValue: fields[6] == null ? 4280391411 : fields[6] as int,
+      colorValue: fields[6] == null ? 4280391411 : (fields[6] as num).toInt(),
     );
   }
 

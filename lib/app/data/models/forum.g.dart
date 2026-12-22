@@ -8,7 +8,7 @@ part of 'forum.dart';
 
 class ForumDataAdapter extends TypeAdapter<ForumData> {
   @override
-  final int typeId = 1;
+  final typeId = 1;
 
   @override
   ForumData read(BinaryReader reader) {
@@ -17,13 +17,13 @@ class ForumDataAdapter extends TypeAdapter<ForumData> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return ForumData(
-      id: fields[0] as int,
+      id: (fields[0] as num).toInt(),
       name: fields[1] as String,
       displayName: fields[2] == null ? '' : fields[2] as String,
       message: fields[3] == null ? '' : fields[3] as String,
-      maxPage: fields[4] == null ? 100 : fields[4] as int,
+      maxPage: fields[4] == null ? 100 : (fields[4] as num).toInt(),
       isTimeline: fields[5] == null ? false : fields[5] as bool,
-      forumGroupId: fields[6] as int?,
+      forumGroupId: (fields[6] as num?)?.toInt(),
       isDeprecated: fields[7] == null ? false : fields[7] as bool,
       userDefinedName: fields[8] as String?,
       isHidden: fields[9] == null ? false : fields[9] as bool,
@@ -69,7 +69,7 @@ class ForumDataAdapter extends TypeAdapter<ForumData> {
 
 class BlockForumDataAdapter extends TypeAdapter<BlockForumData> {
   @override
-  final int typeId = 5;
+  final typeId = 5;
 
   @override
   BlockForumData read(BinaryReader reader) {
@@ -78,8 +78,8 @@ class BlockForumDataAdapter extends TypeAdapter<BlockForumData> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return BlockForumData(
-      forumId: fields[0] as int,
-      timelineId: fields[1] as int,
+      forumId: (fields[0] as num).toInt(),
+      timelineId: (fields[1] as num).toInt(),
     );
   }
 
@@ -106,7 +106,7 @@ class BlockForumDataAdapter extends TypeAdapter<BlockForumData> {
 
 class ForumGroupDataAdapter extends TypeAdapter<ForumGroupData> {
   @override
-  final int typeId = 12;
+  final typeId = 12;
 
   @override
   ForumGroupData read(BinaryReader reader) {
@@ -115,8 +115,8 @@ class ForumGroupDataAdapter extends TypeAdapter<ForumGroupData> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return ForumGroupData(
-      id: fields[0] as int,
-      sort: fields[1] == null ? 1 : fields[1] as int,
+      id: (fields[0] as num).toInt(),
+      sort: fields[1] == null ? 1 : (fields[1] as num).toInt(),
       name: fields[2] as String,
       status: fields[3] == null ? 'n' : fields[3] as String,
       isExpanded: fields[4] == null ? true : fields[4] as bool,

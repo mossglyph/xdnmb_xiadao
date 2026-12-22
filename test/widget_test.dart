@@ -8,8 +8,12 @@ import 'package:nmbxd/app/data/models/tagged_post.dart';
 import 'package:nmbxd/app/data/services/forum.dart';
 import 'package:nmbxd/app/data/services/settings.dart';
 import 'package:nmbxd/app/utils/extensions.dart';
+import 'package:nmbxd/app/utils/http_client.dart';
 import 'package:nmbxd/app/utils/responsive.dart';
+import 'package:nmbxd/app/utils/theme.dart';
 import 'package:nmbxd/app/widgets/bilistview.dart';
+import 'package:nmbxd/app/widgets/guide.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
 void main() {
@@ -96,6 +100,25 @@ void main() {
       XdnmbProxy.proxyUrl = '';
       expect(XdnmbProxy.wrapUri(target), target);
     });
+
+    test(
+        'XdnmbHttpClient.setUserAgent succeeds before SettingsService.getSettings',
+        () async {
+      PackageInfo.setMockInitialValues(
+        appName: 'nmbxd',
+        packageName: 'dev.mossglyph.nmbxd',
+        version: '0.5.2',
+        buildNumber: '13',
+        buildSignature: '',
+      );
+
+      await XdnmbHttpClient.setUserAgent();
+      expect(XdnmbHttpClient.userAgent, 'xdnmb-0.5.2');
+      expect(
+        SettingsService.connectionTimeoutSecond,
+        const Duration(seconds: SettingsService.defaultConnectionTimeout),
+      );
+    });
   });
 
   group('AppResponsive breakpoints & waterfall columns', () {
@@ -131,8 +154,17 @@ void main() {
         'BiListView.buildPagedSliver preserves Viewport center key with horizontalMargin > 0',
         (tester) async {
       final downKey = UniqueKey();
-      final pagingController = PagingController<int, String>(firstPageKey: 1)
-        ..appendLastPage(['瀑布流卡片 A', '瀑布流卡片 B', '瀑布流卡片 C']);
+      final pagingController = PagingController<int, String>(
+        value: PagingState<int, String>(
+          pages: const [
+            ['瀑布流卡片 A', '瀑布流卡片 B', '瀑布流卡片 C'],
+          ],
+          keys: const [1],
+          hasNextPage: false,
+        ),
+        getNextPageKey: (_) => null,
+        fetchPage: (_) async => const <String>[],
+      );
       addTearDown(pagingController.dispose);
 
       await tester.pumpWidget(
@@ -375,6 +407,49 @@ void main() {
       expect(firstVisibleTile.isGuideTarget, isTrue);
       expect(sections[0].containsForum(1, true), isTrue);
       expect(sections[0].containsForum(4, false), isFalse);
+    });
+  });
+
+  group('Guide widgets without ShowCaseWidget ancestor (desktop wide mode)', () {
+    testWidgets(
+        'FloatingButtonGuide and ThreadGuide render child without throwing when ShowCaseWidget is absent',
+        (tester) async {
+      SettingsService.shouldShowGuide = false;
+      SettingsService.isShowGuide = true;
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: ThreadGuide(Text('主串内容')),
+            floatingActionButton: FloatingButtonGuide(
+              FloatingActionButton(
+                onPressed: null,
+                child: Icon(Icons.edit),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('主串内容'), findsOneWidget);
+      expect(find.byIcon(Icons.edit), findsOneWidget);
+    });
+  });
+
+  group('Built-in default CJK font (Source Han Sans SC)', () {
+    test('uses Source Han Sans SC with Go Noto CJKCore fallback by default',
+        () {
+      expect(SettingsService.isFixMissingFont, isTrue);
+      expect(AppTheme.fontFamily, 'Source Han Sans SC');
+      expect(AppTheme.fontFamilyFallback, contains('Go Noto CJKCore'));
+      expect(AppTheme.theme.textTheme.bodyMedium?.fontFamily,
+          'Source Han Sans SC');
+      expect(AppTheme.darkTheme.textTheme.bodyMedium?.fontFamily,
+          'Source Han Sans SC');
+      expect(AppTheme.theme.textTheme.bodyMedium?.fontFamilyFallback,
+          contains('Go Noto CJKCore'));
     });
   });
 }

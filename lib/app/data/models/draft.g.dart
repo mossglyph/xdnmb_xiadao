@@ -8,7 +8,7 @@ part of 'draft.dart';
 
 class PostDraftDataAdapter extends TypeAdapter<PostDraftData> {
   @override
-  final int typeId = 3;
+  final typeId = 3;
 
   @override
   PostDraftData read(BinaryReader reader) {

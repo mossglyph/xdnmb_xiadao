@@ -8,7 +8,7 @@ part of 'emoticon.dart';
 
 class EmoticonDataAdapter extends TypeAdapter<EmoticonData> {
   @override
-  final int typeId = 4;
+  final typeId = 4;
 
   @override
   EmoticonData read(BinaryReader reader) {
@@ -19,7 +19,7 @@ class EmoticonDataAdapter extends TypeAdapter<EmoticonData> {
     return EmoticonData(
       name: fields[0] as String,
       text: fields[1] as String,
-      offset: fields[2] as int?,
+      offset: (fields[2] as num?)?.toInt(),
     );
   }
 

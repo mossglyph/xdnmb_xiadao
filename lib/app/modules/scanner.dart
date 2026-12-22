@@ -153,7 +153,7 @@ class _QRCodeScannerViewState extends State<QRCodeScannerView> {
           ),
           body: MobileScanner(
             controller: _controller,
-            errorBuilder: (context, exception, widget) => Center(
+            errorBuilder: (context, exception) => Center(
               child: Text(
                 exception.errorCode == MobileScannerErrorCode.permissionDenied
                     ? '应用没有相机权限，请授予应用相机权限后重启应用以便可以使用相机扫描饼干二维码'
