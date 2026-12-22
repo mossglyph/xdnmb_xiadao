@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -138,38 +139,47 @@ class TabList extends StatelessWidget {
 
                 final controller = PostListController.get(index);
 
-                Widget tab = ListTile(
-                  key: !(settings.dismissibleTab && count > 1)
-                      ? ValueKey<int>(stacks.getKeyId(index))
-                      : null,
-                  onTap: () {
-                    PostListPage.pageKey.currentState!.jumpToPage(index);
-
-                    onTapEnd();
+                Widget tab = Listener(
+                  onPointerDown: (event) {
+                    if (event.kind == PointerDeviceKind.mouse &&
+                        (event.buttons & kMiddleMouseButton) != 0 &&
+                        count > 1) {
+                      _closeTab(index);
+                    }
                   },
-                  tileColor: index == stacks.index ? theme.focusColor : null,
-                  title: _TabTitle(controller),
-                  subtitle: controller.isThreadType
-                      ? Obx(() {
-                          final post =
-                              (controller as ThreadTypeController).mainPost;
+                  child: ListTile(
+                    key: !(settings.dismissibleTab && count > 1)
+                        ? ValueKey<int>(stacks.getKeyId(index))
+                        : null,
+                    onTap: () {
+                      PostListPage.pageKey.currentState!.jumpToPage(index);
 
-                          return post != null
-                              ? Content(
-                                  key: ValueKey<bool>(Get.isDarkMode),
-                                  post: post,
-                                  maxLines: 2,
-                                  displayImage: false,
-                                  textStyle: textStyle,
-                                )
-                              : const SizedBox.shrink();
-                        })
-                      : null,
-                  trailing: (!settings.dismissibleTab && count > 1)
-                      ? IconButton(
-                          onPressed: () => _closeTab(index),
-                          icon: const Icon(Icons.close))
-                      : null,
+                      onTapEnd();
+                    },
+                    tileColor: index == stacks.index ? theme.focusColor : null,
+                    title: _TabTitle(controller),
+                    subtitle: controller.isThreadType
+                        ? Obx(() {
+                            final post =
+                                (controller as ThreadTypeController).mainPost;
+
+                            return post != null
+                                ? Content(
+                                    key: ValueKey<bool>(Get.isDarkMode),
+                                    post: post,
+                                    maxLines: 2,
+                                    displayImage: false,
+                                    textStyle: textStyle,
+                                  )
+                                : const SizedBox.shrink();
+                          })
+                        : null,
+                    trailing: (!settings.dismissibleTab && count > 1)
+                        ? IconButton(
+                            onPressed: () => _closeTab(index),
+                            icon: const Icon(Icons.close))
+                        : null,
+                  ),
                 );
 
                 if (settings.dismissibleTab && count > 1) {

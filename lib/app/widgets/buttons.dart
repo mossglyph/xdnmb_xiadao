@@ -317,9 +317,21 @@ class SearchButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
       padding: iconPadding,
       onPressed: () => _onTap(context),
-      tooltip: '查询',
+      tooltip: '查询 (Ctrl+K / /)',
       icon: Icon(Icons.search, color: iconColor));
 }
+
+/// 供全局快捷键（Ctrl+K / /）直接唤起的快捷查询弹窗
+Future<bool?> showQuickSearchDialog() => Get.dialog<bool>(
+      Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360.0),
+          child: _SearchPopoverContent(
+            onClose: (v) => Get.back<bool>(result: v),
+          ),
+        ),
+      ),
+    );
 
 class _SearchPopoverContent extends StatefulWidget {
   final ValueSetter<bool> onClose;
@@ -486,7 +498,7 @@ class SettingsButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
       padding: iconPadding,
       onPressed: _onTap,
-      tooltip: '设置',
+      tooltip: '设置 (Ctrl+,)',
       icon: Icon(Icons.settings, color: iconColor));
 }
 

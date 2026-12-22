@@ -11,6 +11,7 @@ import '../data/services/stack.dart';
 import '../data/services/tag.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/extensions.dart';
 import '../utils/history.dart';
 import '../utils/image.dart';
@@ -26,6 +27,7 @@ import 'list_tile.dart';
 import 'post.dart';
 import 'post_list.dart';
 import 'tag.dart';
+import 'thread.dart';
 
 class _Tagged {
   final Visible<TaggedPost> post;
@@ -315,15 +317,46 @@ class _TaggedPostListItemState extends State<_TaggedPostListItem> {
                   onTap: !_post.isPostHistory
                       ? (post) async {
                           if (_mainPostId != null) {
+                            final jumpId = (_post.isNormalPost &&
+                                    !_isMainPost &&
+                                    _page != null)
+                                ? _post.id
+                                : null;
+                            if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                              openNewTabBackground(ThreadController(
+                                id: _mainPostId!,
+                                page: _page ?? 1,
+                                jumpToId: jumpId,
+                              ));
+                              showToast(
+                                '已在新标签页后台打开 ${_mainPostId!.toPostNumber()}',
+                              );
+                              return;
+                            }
                             AppRoutes.toThread(
                                 mainPostId: _mainPostId!,
                                 page: _page ?? 1,
-                                jumpToId: (_post.isNormalPost &&
-                                        !_isMainPost &&
-                                        _page != null)
-                                    ? _post.id
-                                    : null,
+                                jumpToId: jumpId,
                                 fromList: true);
+                          }
+                        }
+                      : null,
+                  onMiddleTap: !_post.isPostHistory
+                      ? (post) {
+                          if (_mainPostId != null) {
+                            final jumpId = (_post.isNormalPost &&
+                                    !_isMainPost &&
+                                    _page != null)
+                                ? _post.id
+                                : null;
+                            openNewTabBackground(ThreadController(
+                              id: _mainPostId!,
+                              page: _page ?? 1,
+                              jumpToId: jumpId,
+                            ));
+                            showToast(
+                              '已在新标签页后台打开 ${_mainPostId!.toPostNumber()}',
+                            );
                           }
                         }
                       : null,

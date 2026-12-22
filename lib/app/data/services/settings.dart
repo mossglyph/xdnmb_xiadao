@@ -14,6 +14,7 @@ import '../../utils/backup.dart';
 import '../../utils/extensions.dart';
 import '../../utils/responsive.dart';
 import '../../utils/theme.dart';
+import '../../utils/toast.dart';
 import '../../widgets/post_list_scope.dart';
 import '../models/forum.dart';
 import '../models/hive.dart';
@@ -122,6 +123,8 @@ class SettingsService extends GetxService {
   late final RxDouble _waterfallMaxCardWidth;
 
   late final RxInt _waterfallMaxLines;
+
+  late final RxBool _enableDesktopHover;
 
   final RxBool isReady = false.obs;
 
@@ -692,6 +695,64 @@ class SettingsService extends GetxService {
 
   int get waterfallMaxLinesRx => _waterfallMaxLines.value;
 
+  bool get enableDesktopHover =>
+      _settingsBox.get(Settings.enableDesktopHover, defaultValue: true) as bool;
+
+  set enableDesktopHover(bool value) {
+    _settingsBox.put(Settings.enableDesktopHover, value);
+    _enableDesktopHover.value = value;
+  }
+
+  bool get enableDesktopHoverRx => _enableDesktopHover.value;
+
+  /// 安全读取桌面端悬停交互开关（支持未注册服务的测试环境默认开启）
+  static bool get isDesktopHoverEnabledSafe {
+    if (!Get.isRegistered<SettingsService>()) return true;
+    final service = SettingsService.to;
+    if (!service.isReady.value) return true;
+    return service.enableDesktopHoverRx;
+  }
+
+  /// 通过快捷键或 Ctrl+滚轮即时调节串正文/串首阅读字号
+  void adjustPostFontSize(double delta, {bool reset = false}) {
+    if (!isReady.value) return;
+    final double targetContent = reset
+        ? defaultPostContentFontSize
+        : (postContentFontSize + delta)
+            .roundToDouble()
+            .clamp(minPostFontSize, maxPostFontSize);
+    final double actualDelta = targetContent - postContentFontSize;
+    final double targetHeader = reset
+        ? defaultPostHeaderFontSize
+        : (postHeaderFontSize + actualDelta)
+            .roundToDouble()
+            .clamp(minPostFontSize, maxPostFontSize);
+
+    if (!reset &&
+        targetContent == postContentFontSize &&
+        targetHeader == postHeaderFontSize) {
+      showToast(
+        delta > 0
+            ? '已是最大字号 (${postContentFontSize.toInt()} px)'
+            : '已是最小字号 (${postContentFontSize.toInt()} px)',
+      );
+      return;
+    }
+
+    postContentFontSize = targetContent;
+    postHeaderFontSize = targetHeader;
+    AppTheme.updatePostTextStyles();
+    if (Get.isRegistered<ControllerStacksService>()) {
+      ControllerStacksService.to.notifier.notify();
+    }
+    Get.forceAppUpdate();
+    showToast(
+      reset
+          ? '已恢复默认字号 (${targetContent.toInt()} px)'
+          : '字号：${targetContent.toInt()} px',
+    );
+  }
+
   /// 在 `Obx` 中安全读取列表卡片最大预览行数（瀑布流模式下收紧正文行数以降低信息密度）
   int listCardMaxLinesRx(BuildContext context, {int normalMaxLines = 8}) {
     final mode = wideLayoutModeRx;
@@ -1046,6 +1107,7 @@ class SettingsService extends GetxService {
       Settings.showWideTabBar,
       Settings.waterfallMaxCardWidth,
       Settings.waterfallMaxLines,
+      Settings.enableDesktopHover,
     ]);
 
     _endDrawerContent = endDrawerSetting.obs;
@@ -1058,6 +1120,7 @@ class SettingsService extends GetxService {
     _showWideTabBar = showWideTabBar.obs;
     _waterfallMaxCardWidth = waterfallMaxCardWidth.obs;
     _waterfallMaxLines = waterfallMaxLines.obs;
+    _enableDesktopHover = enableDesktopHover.obs;
     shouldShowGuide = kIsWeb ? false : showGuide;
     isShowGuide = shouldShowGuide;
 
@@ -1198,6 +1261,7 @@ class SettingsRestoreData extends RestoreData {
     Settings.showWideTabBar,
     Settings.waterfallMaxCardWidth,
     Settings.waterfallMaxLines,
+    Settings.enableDesktopHover,
   ];
 
   @override

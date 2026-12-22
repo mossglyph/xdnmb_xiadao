@@ -6,6 +6,7 @@ import '../data/services/settings.dart';
 import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
+import '../widgets/desktop_interactions.dart';
 import '../widgets/dialog.dart';
 import '../widgets/listenable.dart';
 
@@ -60,6 +61,18 @@ class _WideLayoutSettings extends StatelessWidget {
             title: const Text('宽屏展开左侧常驻导航栏'),
             value: settings.wideSidebarExpanded,
             onChanged: (value) => settings.wideSidebarExpanded = value,
+          ),
+          SwitchListTile(
+            title: const Text('启用桌面端悬停交互'),
+            subtitle: const Text('鼠标悬停预览引用串、临时显影反白内容与卡片快捷操作（不影响触屏端）'),
+            value: settings.enableDesktopHover,
+            onChanged: (value) => settings.enableDesktopHover = value,
+          ),
+          ListTile(
+            title: const Text('快捷键与键鼠操作指南'),
+            subtitle: const Text('查看常用快捷键、鼠标前进后退与按住滚轮滚屏说明（? / F1）'),
+            trailing: const Icon(Icons.keyboard_outlined, size: 20.0),
+            onTap: showShortcutCheatSheetDialog,
           ),
           ListTile(
             title: const Text('瀑布流单列卡片最大宽度'),

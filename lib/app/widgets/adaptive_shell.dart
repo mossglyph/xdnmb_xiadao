@@ -11,7 +11,10 @@ import '../routes/routes.dart';
 import '../utils/extensions.dart';
 import '../utils/navigation.dart';
 import '../utils/theme.dart';
+import '../utils/toast.dart';
+import 'anchored_popover.dart';
 import 'buttons.dart';
+import 'desktop_interactions.dart';
 import 'dialog.dart';
 import 'feed.dart';
 import 'forum.dart';
@@ -77,7 +80,7 @@ class _WideSidebarState extends State<WideSidebar> {
                   color: appBarBg,
                   alignment: Alignment.center,
                   child: IconButton(
-                    tooltip: '展开侧边栏',
+                    tooltip: '展开侧边栏 (Ctrl+B)',
                     icon: Icon(Icons.menu, color: onAppBar),
                     onPressed: () => settings.wideSidebarExpanded = true,
                   ),
@@ -100,7 +103,7 @@ class _WideSidebarState extends State<WideSidebar> {
                   },
                 ),
                 IconButton(
-                  tooltip: '新建标签页',
+                  tooltip: '新建标签页 (Ctrl+T)',
                   icon: const Icon(Icons.add_box_outlined),
                   onPressed: _openNewDefaultTab,
                 ),
@@ -108,6 +111,11 @@ class _WideSidebarState extends State<WideSidebar> {
                 const SearchButton(),
                 const HistoryButton(),
                 const FeedButton(),
+                IconButton(
+                  tooltip: '快捷键与键鼠指南 (? / F1)',
+                  icon: const Icon(Icons.keyboard_outlined),
+                  onPressed: showShortcutCheatSheetDialog,
+                ),
                 IconButton(
                   tooltip: Get.isDarkMode ? '切换日间模式' : '切换黑夜模式',
                   icon: Icon(
@@ -157,7 +165,12 @@ class _WideSidebarState extends State<WideSidebar> {
                     SearchButton(iconColor: onAppBar),
                     SettingsButton(iconColor: onAppBar),
                     IconButton(
-                      tooltip: '收起侧边栏',
+                      tooltip: '快捷键与键鼠指南 (? / F1)',
+                      icon: Icon(Icons.keyboard_outlined, color: onAppBar),
+                      onPressed: showShortcutCheatSheetDialog,
+                    ),
+                    IconButton(
+                      tooltip: '收起侧边栏 (Ctrl+B)',
                       icon: Icon(Icons.menu_open, color: onAppBar),
                       onPressed: () => settings.wideSidebarExpanded = false,
                     ),
@@ -327,10 +340,23 @@ class _CompactTabLabel extends StatelessWidget {
 }
 
 /// 宽屏顶部多标签栏 + 一键切换「主从分栏 / 多列瀑布流」按钮
-class WideTabBar extends StatelessWidget {
+class WideTabBar extends StatefulWidget {
   static const double height = 42.0;
 
   const WideTabBar({super.key});
+
+  @override
+  State<WideTabBar> createState() => _WideTabBarState();
+}
+
+class _WideTabBarState extends State<WideTabBar> {
+  final ScrollController _tabScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _tabScrollController.dispose();
+    super.dispose();
+  }
 
   void _closeTab(int index) {
     final stacks = ControllerStacksService.to;
@@ -354,38 +380,68 @@ class WideTabBar extends StatelessWidget {
     openNewTab(ForumTypeController.fromForumData(forum: settings.initialForum));
   }
 
+  void _reopenClosedTab() {
+    final stacks = ControllerStacksService.to;
+    final newIndex = stacks.reopenLastClosedTab();
+    if (newIndex != null) {
+      PostListPage.pageKey.currentState?.jumpToPage(newIndex);
+      showToast('已恢复最近关闭的标签页');
+    }
+  }
+
+  void _handleHorizontalWheel(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent || !_tabScrollController.hasClients) {
+      return;
+    }
+    final delta = event.scrollDelta.dx != 0
+        ? event.scrollDelta.dx
+        : event.scrollDelta.dy;
+    if (delta == 0) return;
+
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (!_tabScrollController.hasClients) return;
+      final pos = _tabScrollController.position;
+      if (pos.maxScrollExtent <= pos.minScrollExtent) return;
+      final target =
+          (pos.pixels + delta).clamp(pos.minScrollExtent, pos.maxScrollExtent);
+      _tabScrollController.jumpTo(target);
+    });
+  }
+
   void _showTabContextMenu(BuildContext context, Offset globalPos, int index) {
     final stacks = ControllerStacksService.to;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (overlay == null) return;
-
-    showMenu<String>(
+    showCursorContextMenu(
       context: context,
-      position: RelativeRect.fromRect(
-        globalPos & const Size(1, 1),
-        Offset.zero & overlay.size,
-      ),
+      globalPosition: globalPos,
+      header: '标签页 ${index + 1}',
       items: [
-        const PopupMenuItem(value: 'new', child: Text('新建标签页')),
+        CursorContextMenuItem(
+          icon: Icons.add_box_outlined,
+          label: '新建标签页 (Ctrl+T)',
+          onTap: _openNewDefaultTab,
+        ),
+        if (stacks.canReopenClosedTab)
+          CursorContextMenuItem(
+            icon: Icons.restore,
+            label: '恢复已关闭标签页 (Ctrl+Shift+T)',
+            onTap: _reopenClosedTab,
+          ),
         if (stacks.length > 1)
-          const PopupMenuItem(value: 'close', child: Text('关闭此标签页')),
+          CursorContextMenuItem(
+            icon: Icons.close,
+            label: '关闭此标签页 (Ctrl+W)',
+            dividerBefore: true,
+            onTap: () => _closeTab(index),
+          ),
         if (stacks.length > 1)
-          const PopupMenuItem(value: 'close_others', child: Text('关闭其他标签页')),
+          CursorContextMenuItem(
+            icon: Icons.tab_unselected_outlined,
+            label: '关闭其他标签页',
+            isDestructive: true,
+            onTap: () => _closeOtherTabs(index),
+          ),
       ],
-    ).then((value) {
-      switch (value) {
-        case 'new':
-          _openNewDefaultTab();
-          break;
-        case 'close':
-          _closeTab(index);
-          break;
-        case 'close_others':
-          _closeOtherTabs(index);
-          break;
-      }
-    });
+    );
   }
 
   @override
@@ -397,7 +453,7 @@ class WideTabBar extends StatelessWidget {
     return Material(
       color: theme.scaffoldBackgroundColor,
       child: Container(
-        height: height + topPadding,
+        height: WideTabBar.height + topPadding,
         padding: EdgeInsets.only(top: topPadding),
         decoration: BoxDecoration(
           border: Border(
@@ -410,105 +466,195 @@ class WideTabBar extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Obx(() {
-                final count = stacks.length;
-                return ListenBuilder(
-                  listenable: stacks.notifier,
-                  builder: (context, _) => ListView.builder(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                    itemCount: count,
-                    itemBuilder: (context, index) {
-                      final isSelected = index == stacks.index;
-                      final controller = PostListController.get(index);
+              child: Listener(
+                onPointerSignal: _handleHorizontalWheel,
+                child: Obx(() {
+                  final count = stacks.length;
+                  return ListenBuilder(
+                    listenable: stacks.notifier,
+                    builder: (context, _) => ListView.builder(
+                      controller: _tabScrollController,
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                      itemCount: count,
+                      itemBuilder: (context, index) {
+                        final isSelected = index == stacks.index;
+                        final controller = PostListController.get(index);
 
-                      return Listener(
-                        onPointerDown: (event) {
-                          if (event.kind == PointerDeviceKind.mouse &&
-                              event.buttons == kMiddleMouseButton &&
-                              count > 1) {
-                            _closeTab(index);
-                          }
-                        },
-                        child: GestureDetector(
-                          onSecondaryTapUp: (details) => _showTabContextMenu(
-                            context,
-                            details.globalPosition,
-                            index,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 2.0, vertical: 4.0),
-                            child: Material(
-                              color: isSelected
-                                  ? theme.cardColor
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(6.0),
-                              child: InkWell(
-                                borderRadius: BorderRadius.circular(6.0),
-                                onTap: () => PostListPage.pageKey.currentState
-                                    ?.jumpToPage(index),
-                                child: Container(
-                                  constraints: const BoxConstraints(
-                                    minWidth: 96.0,
-                                    maxWidth: 210.0,
-                                  ),
-                                  padding: const EdgeInsets.only(
-                                      left: 10.0, right: 4.0),
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(6.0),
-                                    border: Border.all(
-                                      color: isSelected
-                                          ? theme.colorScheme.primary
-                                              .withValues(alpha: 0.55)
-                                          : theme.dividerColor
-                                              .withValues(alpha: 0.2),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Flexible(
-                                        child: _CompactTabLabel(
-                                          controller: controller,
-                                          isSelected: isSelected,
-                                        ),
-                                      ),
-                                      if (count > 1) ...[
-                                        const SizedBox(width: 4.0),
-                                        InkWell(
-                                          borderRadius:
-                                              BorderRadius.circular(10.0),
-                                          onTap: () => _closeTab(index),
-                                          child: const Padding(
-                                            padding: EdgeInsets.all(2.0),
-                                            child: Icon(Icons.close, size: 14.0),
-                                          ),
-                                        ),
-                                      ] else
-                                        const SizedBox(width: 6.0),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                );
-              }),
+                        return _WideTabChip(
+                          controller: controller,
+                          isSelected: isSelected,
+                          canClose: count > 1,
+                          onSelect: () => PostListPage.pageKey.currentState
+                              ?.jumpToPage(index),
+                          onClose: () => _closeTab(index),
+                          onContextMenu: (pos) =>
+                              _showTabContextMenu(context, pos, index),
+                        );
+                      },
+                    ),
+                  );
+                }),
+              ),
             ),
             IconButton(
               visualDensity: VisualDensity.compact,
-              tooltip: '新建标签页',
+              tooltip: '新建标签页 (Ctrl+T)',
               icon: const Icon(Icons.add, size: 19.0),
               onPressed: _openNewDefaultTab,
             ),
             const WideLayoutModeToggleButton(),
             const SizedBox(width: 4.0),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WideTabChip extends StatefulWidget {
+  final PostListController controller;
+  final bool isSelected;
+  final bool canClose;
+  final VoidCallback onSelect;
+  final VoidCallback onClose;
+  final ValueChanged<Offset> onContextMenu;
+
+  const _WideTabChip({
+    required this.controller,
+    required this.isSelected,
+    required this.canClose,
+    required this.onSelect,
+    required this.onClose,
+    required this.onContextMenu,
+  });
+
+  @override
+  State<_WideTabChip> createState() => _WideTabChipState();
+}
+
+class _WideTabChipState extends State<_WideTabChip> {
+  bool _hovered = false;
+  bool _closeHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color bgColor = widget.isSelected
+        ? theme.cardColor
+        : (_hovered
+            ? (isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : Colors.black.withValues(alpha: 0.04))
+            : Colors.transparent);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (event) {
+        if (event.kind != PointerDeviceKind.mouse) return;
+        if (!SettingsService.isDesktopHoverEnabledSafe) return;
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (event) {
+        if (event.kind != PointerDeviceKind.mouse) return;
+        if (_hovered || _closeHovered) {
+          setState(() {
+            _hovered = false;
+            _closeHovered = false;
+          });
+        }
+      },
+      child: Listener(
+        onPointerDown: (event) {
+          if (event.kind == PointerDeviceKind.mouse &&
+              (event.buttons & kMiddleMouseButton) != 0 &&
+              widget.canClose) {
+            widget.onClose();
+          }
+        },
+        child: GestureDetector(
+          onSecondaryTapUp: (details) =>
+              widget.onContextMenu(details.globalPosition),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2.0, vertical: 4.0),
+            child: Material(
+              color: bgColor,
+              borderRadius: BorderRadius.circular(6.0),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(6.0),
+                onTap: widget.onSelect,
+                child: Container(
+                  constraints: const BoxConstraints(
+                    minWidth: 96.0,
+                    maxWidth: 210.0,
+                  ),
+                  padding: const EdgeInsets.only(left: 10.0, right: 4.0),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6.0),
+                    border: Border.all(
+                      color: widget.isSelected
+                          ? theme.colorScheme.primary.withValues(alpha: 0.55)
+                          : (_hovered
+                              ? theme.dividerColor.withValues(alpha: 0.45)
+                              : theme.dividerColor.withValues(alpha: 0.2)),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: _CompactTabLabel(
+                          controller: widget.controller,
+                          isSelected: widget.isSelected,
+                        ),
+                      ),
+                      if (widget.canClose) ...[
+                        const SizedBox(width: 4.0),
+                        MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          onEnter: (event) {
+                            if (event.kind != PointerDeviceKind.mouse) return;
+                            if (!_closeHovered) {
+                              setState(() => _closeHovered = true);
+                            }
+                          },
+                          onExit: (event) {
+                            if (event.kind != PointerDeviceKind.mouse) return;
+                            if (_closeHovered) {
+                              setState(() => _closeHovered = false);
+                            }
+                          },
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10.0),
+                            onTap: widget.onClose,
+                            child: Container(
+                              padding: const EdgeInsets.all(2.0),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: _closeHovered
+                                    ? theme.colorScheme.error
+                                        .withValues(alpha: 0.16)
+                                    : Colors.transparent,
+                              ),
+                              child: Icon(
+                                Icons.close,
+                                size: 14.0,
+                                color: _closeHovered
+                                    ? theme.colorScheme.error
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ] else
+                        const SizedBox(width: 6.0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -530,8 +676,8 @@ class WideLayoutModeToggleButton extends StatelessWidget {
       return IconButton(
         visualDensity: VisualDensity.compact,
         tooltip: isSplitMode
-            ? '当前：主从分栏（点击切换为多列瀑布流）'
-            : '当前：多列瀑布流（点击切换为主从分栏）',
+            ? '当前：主从分栏（Ctrl+\\ 切换为多列瀑布流）'
+            : '当前：多列瀑布流（Ctrl+\\ 切换为主从分栏）',
         icon: Icon(
           isSplitMode
               ? Icons.vertical_split_outlined

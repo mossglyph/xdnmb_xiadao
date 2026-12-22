@@ -12,6 +12,7 @@ import '../data/services/stack.dart';
 import '../data/services/time.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/extensions.dart';
 import '../utils/history.dart';
 import '../utils/image.dart';
@@ -28,6 +29,7 @@ import 'list_tile.dart';
 import 'page_view.dart';
 import 'post.dart';
 import 'post_list.dart';
+import 'thread.dart';
 import 'time.dart';
 
 const int _historyPageCount = 3;
@@ -492,11 +494,26 @@ class _BrowseHistoryItemState extends State<_BrowseHistoryItem> {
                         ),
                       // autocorrect: true
                     ]),
-                    onTap: (post) => AppRoutes.toThread(
-                      mainPostId: post.id,
-                      mainPost: post,
-                      fromList: true,
-                    ),
+                    onTap: (post) {
+                      if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                        openNewTabBackground(
+                          ThreadController(id: post.id, page: 1, mainPost: post),
+                        );
+                        showToast('已在新标签页后台打开 ${post.toPostNumber()}');
+                        return;
+                      }
+                      AppRoutes.toThread(
+                        mainPostId: post.id,
+                        mainPost: post,
+                        fromList: true,
+                      );
+                    },
+                    onMiddleTap: (post) {
+                      openNewTabBackground(
+                        ThreadController(id: post.id, page: 1, mainPost: post),
+                      );
+                      showToast('已在新标签页后台打开 ${post.toPostNumber()}');
+                    },
                     onLongPress: (post) => postListDialog(SavedPostDialog(
                       post: post,
                       mainPostId: post.id,
@@ -682,11 +699,33 @@ class _PostHistoryItemState extends State<_PostHistoryItem> {
                       onTap: _post.hasPostId
                           ? (post) {
                               if (post.isNormalPost) {
+                                if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                                  openNewTabBackground(ThreadController(
+                                    id: post.id,
+                                    page: 1,
+                                    mainPost: post,
+                                  ));
+                                  showToast(
+                                      '已在新标签页后台打开 ${post.toPostNumber()}');
+                                  return;
+                                }
                                 AppRoutes.toThread(
                                   mainPostId: post.id,
                                   mainPost: post,
                                   fromList: true,
                                 );
+                              }
+                            }
+                          : null,
+                      onMiddleTap: _post.hasPostId
+                          ? (post) {
+                              if (post.isNormalPost) {
+                                openNewTabBackground(ThreadController(
+                                  id: post.id,
+                                  page: 1,
+                                  mainPost: post,
+                                ));
+                                showToast('已在新标签页后台打开 ${post.toPostNumber()}');
                               }
                             }
                           : null,
@@ -878,11 +917,34 @@ class _ReplyHistoryItemState extends State<_ReplyHistoryItem> {
                             strutStyle: AppTheme.postHeaderStrutStyle,
                           ),
                       ]),
-                      onTap: (post) => AppRoutes.toThread(
-                          mainPostId: _reply.mainPostId,
+                      onTap: (post) {
+                        if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                          openNewTabBackground(ThreadController(
+                            id: _reply.mainPostId,
+                            page: _reply.page ?? 1,
+                            jumpToId: _reply.isComplete ? _reply.postId : null,
+                          ));
+                          showToast(
+                            '已在新标签页后台打开 ${_reply.mainPostId.toPostNumber()}',
+                          );
+                          return;
+                        }
+                        AppRoutes.toThread(
+                            mainPostId: _reply.mainPostId,
+                            page: _reply.page ?? 1,
+                            jumpToId: _reply.isComplete ? _reply.postId : null,
+                            fromList: true);
+                      },
+                      onMiddleTap: (post) {
+                        openNewTabBackground(ThreadController(
+                          id: _reply.mainPostId,
                           page: _reply.page ?? 1,
                           jumpToId: _reply.isComplete ? _reply.postId : null,
-                          fromList: true),
+                        ));
+                        showToast(
+                          '已在新标签页后台打开 ${_reply.mainPostId.toPostNumber()}',
+                        );
+                      },
                       onLongPress: (post) => postListDialog(SavedPostDialog(
                         post: post,
                         mainPostId: _reply.mainPostId,

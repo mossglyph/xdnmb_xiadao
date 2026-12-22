@@ -26,9 +26,11 @@ import '../utils/toast.dart';
 import '../utils/url.dart';
 import 'anchored_popover.dart';
 import 'bilistview.dart';
+import 'desktop_interactions.dart';
 import 'dialog.dart';
 import 'edit_post.dart';
 import 'forum_name.dart';
+import 'image.dart';
 import 'listenable.dart';
 import 'loading.dart';
 import 'post.dart';
@@ -502,6 +504,25 @@ class _ThreadBodyState extends State<ThreadBody> {
 
   late Future<void> _getHistory;
 
+  /// 记录已加载页的带图帖子，用于图片查看器串内 ←/→ 多图切换
+  final Map<int, List<PostBase>> _pageImagePosts = {};
+
+  List<PostBase> _collectGalleryPosts() {
+    final pages = _pageImagePosts.keys.toList()..sort();
+    final List<PostBase> result = [];
+    final Set<int> seen = {};
+    for (final page in pages) {
+      final list = _pageImagePosts[page];
+      if (list == null) continue;
+      for (final p in list) {
+        if (p.hasImage && !p.isBlocked() && seen.add(p.id)) {
+          result.add(p);
+        }
+      }
+    }
+    return result;
+  }
+
   ThreadTypeController get _controller => widget.controller;
 
   Future<void> _saveBrowseHistory() async {
@@ -666,6 +687,11 @@ class _ThreadBodyState extends State<ThreadBody> {
           PostWithPage(PostOverideForumId(post, mainPost.forumId), page)));
     }
 
+    _pageImagePosts[page] = [
+      for (final p in posts)
+        if (p.post.hasImage && !p.post.isTipType && p.post is! _DumbPost) p.post,
+    ];
+
     return posts;
   }
 
@@ -691,12 +717,14 @@ class _ThreadBodyState extends State<ThreadBody> {
     final Widget item = PostInkWell(
       key: post.isTipType ? UniqueKey() : null,
       post: post,
+      mainPostId: mainPost?.id,
       poUserHash: mainPost?.userHash,
       onTapLink: (context, link, text) => parseUrl(
           url: link, mainPostId: mainPost?.id, poUserHash: mainPost?.userHash),
       onPaintImage: (imageData) => _replyWithImage(_controller, imageData),
       canReturnImageData: true,
       canTapHiddenText: true,
+      enableTextSelection: true,
       showForumName: false,
       showReplyCount: false,
       showPoTag: true,
@@ -715,6 +743,30 @@ class _ThreadBodyState extends State<ThreadBody> {
         post: post,
         page: postWithPage.page,
       ),
+      hoverActions: !post.isTipType
+          ? [
+              HoverQuickAction(
+                icon: Icons.reply_outlined,
+                tooltip: '引用回复 ${post.id.toPostNumber()}',
+                onTap: () => _replyPost(_controller, post.id),
+              ),
+              HoverQuickAction(
+                icon: Icons.tag,
+                tooltip: '复制串号引用',
+                onTap: () async {
+                  await Clipboard.setData(
+                      ClipboardData(text: post.id.toPostReference()));
+                  showToast('已复制 ${post.id.toPostReference()}');
+                },
+              ),
+              HoverQuickAction(
+                icon: Icons.label_outline,
+                tooltip: '添加标签',
+                onTap: () =>
+                    postListDialog(AddOrReplacePostTagDialog(post: post)),
+              ),
+            ]
+          : null,
       mouseCursor: SystemMouseCursors.basic,
       hoverColor:
           Get.isDarkMode ? theme.cardColor : theme.scaffoldBackgroundColor,
@@ -741,10 +793,13 @@ class _ThreadBodyState extends State<ThreadBody> {
     final blacklist = BlacklistService.to;
     final postId = _controller.id;
 
-    return PostListScrollView(
-      controller: _controller,
-      scrollController: _anchorController,
-      builder: (context, scrollController, refresh) {
+    return ThreadImageGalleryScope(
+      getImagePosts: _collectGalleryPosts,
+      child: PostListScrollView(
+        controller: _controller,
+        scrollController: _anchorController,
+        onRefresh: _pageImagePosts.clear,
+        builder: (context, scrollController, refresh) {
         final firstPage = _controller.page;
 
         bool isBlocked() {
@@ -795,6 +850,7 @@ class _ThreadBodyState extends State<ThreadBody> {
                         ),
                         onNoMoreItems: () => _isNoMoreItems = true,
                         onRefresh: () {
+                          _pageImagePosts.clear();
                           if (isBlocked()) {
                             _controller.refresh();
                           }
@@ -824,6 +880,7 @@ class _ThreadBodyState extends State<ThreadBody> {
                 ),
               );
       },
+      ),
     );
   }
 

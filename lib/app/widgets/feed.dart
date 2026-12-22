@@ -17,6 +17,7 @@ import '../data/services/user.dart';
 import '../data/services/xdnmb_client.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/exception.dart';
 import '../utils/extensions.dart';
 import '../utils/navigation.dart';
@@ -32,6 +33,7 @@ import 'page_view.dart';
 import 'post.dart';
 import 'post_list.dart';
 import 'tag.dart';
+import 'thread.dart';
 import 'time.dart';
 
 const int _feedPageCount = 2;
@@ -332,11 +334,26 @@ class _FeedItemState extends State<_FeedItem> {
                       ),
                     )
                 : null,
-            onTap: (post) => AppRoutes.toThread(
-              mainPostId: _feed.id,
-              mainPost: _feed,
-              fromList: true,
-            ),
+            onTap: (post) {
+              if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                openNewTabBackground(
+                  ThreadController(id: _feed.id, page: 1, mainPost: _feed),
+                );
+                showToast('已在新标签页后台打开 ${_feed.toPostNumber()}');
+                return;
+              }
+              AppRoutes.toThread(
+                mainPostId: _feed.id,
+                mainPost: _feed,
+                fromList: true,
+              );
+            },
+            onMiddleTap: (post) {
+              openNewTabBackground(
+                ThreadController(id: _feed.id, page: 1, mainPost: _feed),
+              );
+              showToast('已在新标签页后台打开 ${_feed.toPostNumber()}');
+            },
             onLongPress: (post) => postListDialog(
               _FeedDialog(
                 controller: widget.controller,

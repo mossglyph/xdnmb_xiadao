@@ -117,4 +117,6 @@ abstract class Settings {
   static const String waterfallMaxCardWidth = 'waterfallMaxCardWidth';
 
   static const String waterfallMaxLines = 'waterfallMaxLines';
+
+  static const String enableDesktopHover = 'enableDesktopHover';
 }

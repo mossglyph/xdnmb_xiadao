@@ -15,6 +15,7 @@ import 'app/utils/hive.dart';
 import 'app/utils/http_client.dart';
 import 'app/utils/isar.dart';
 import 'app/utils/theme.dart';
+import 'app/widgets/desktop_interactions.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -67,7 +68,9 @@ class _XdnmbApp extends StatelessWidget {
         onGenerateRoute: onGenerateRoute,
         theme: AppTheme.theme,
         darkTheme: AppTheme.darkTheme,
-        builder: EasyLoading.init(),
+        builder: (context, child) => DesktopGlobalInputWrapper(
+          child: EasyLoading.init()(context, child),
+        ),
         // Flutter 官方的翻译
         localizationsDelegates: const [
           GlobalMaterialLocalizations.delegate,

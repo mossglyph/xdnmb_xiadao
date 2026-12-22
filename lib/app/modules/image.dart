@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:extended_image/extended_image.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import 'package:xdnmb_api/xdnmb_api.dart' hide Image;
 
 import '../data/services/settings.dart';
 import '../routes/routes.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/extensions.dart';
 import '../utils/image.dart';
 import '../utils/responsive.dart';
@@ -428,6 +430,10 @@ class _BottomOverlay extends StatelessWidget {
   final VoidCallback onPaint;
   final VoidCallback onSaveImage;
   final VoidCallback onOpenMoreMenu;
+  final int galleryIndex;
+  final int galleryCount;
+  final VoidCallback? onPrevImage;
+  final VoidCallback? onNextImage;
 
   const _BottomOverlay({
     required this.isShown,
@@ -447,6 +453,10 @@ class _BottomOverlay extends StatelessWidget {
     required this.onPaint,
     required this.onSaveImage,
     required this.onOpenMoreMenu,
+    this.galleryIndex = 0,
+    this.galleryCount = 0,
+    this.onPrevImage,
+    this.onNextImage,
   });
 
   Widget _modeButton({
@@ -550,6 +560,40 @@ class _BottomOverlay extends StatelessWidget {
                   onPressed: onBack,
                   icon: Icon(Icons.arrow_back, color: AppTheme.colorDark),
                 ),
+                if (galleryCount > 1) ...[
+                  _divider(),
+                  IconButton(
+                    tooltip: '上一张 (← / [)',
+                    onPressed: onPrevImage,
+                    icon: Icon(
+                      Icons.chevron_left,
+                      color: onPrevImage != null
+                          ? AppTheme.colorDark
+                          : Colors.white24,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                    child: Text(
+                      '${galleryIndex + 1} / $galleryCount',
+                      style: TextStyle(
+                        color: AppTheme.colorDark,
+                        fontSize: 12.5,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '下一张 (→ / ])',
+                    onPressed: onNextImage,
+                    icon: Icon(
+                      Icons.chevron_right,
+                      color: onNextImage != null
+                          ? AppTheme.colorDark
+                          : Colors.white24,
+                    ),
+                  ),
+                ],
                 _divider(),
                 IconButton(
                   tooltip: '缩小 (-)',
@@ -890,6 +934,82 @@ class _ExtendedImageCanvasState extends State<_ExtendedImageCanvas>
   late bool _mirror;
   ImageViewerFitMode? _selectedFitMode;
   ImageViewerMetrics? _lastMetrics;
+  ({double scale, Offset offset})? _wheelPanOverride;
+
+  bool get _isVerticallyScrollable {
+    final metrics = _lastMetrics;
+    final details = _gestureKey.currentState?.gestureDetails;
+    if (metrics == null || details == null) return false;
+    final double scale = details.totalScale ?? 1.0;
+    return metrics.baseSize.height * scale > widget.viewportSize.height + 2.0;
+  }
+
+  bool get _isHorizontallyScrollable {
+    final metrics = _lastMetrics;
+    final details = _gestureKey.currentState?.gestureDetails;
+    if (metrics == null || details == null) return false;
+    final double scale = details.totalScale ?? 1.0;
+    return metrics.baseSize.width * scale > widget.viewportSize.width + 2.0;
+  }
+
+  /// 通过方向键或长图普通滚轮平滑平移当前缩放画面；若该方向已无法继续平移则返回 false
+  bool panBy(Offset delta) {
+    final state = _gestureKey.currentState;
+    final details = state?.gestureDetails;
+    if (state == null || details == null) return false;
+
+    if (delta.dx != 0 && delta.dy == 0) {
+      if (!_isHorizontallyScrollable) return false;
+      if (delta.dx > 0 && details.boundary.left) return false;
+      if (delta.dx < 0 && details.boundary.right) return false;
+    }
+    if (delta.dy != 0 && delta.dx == 0) {
+      if (!_isVerticallyScrollable) return false;
+      if (delta.dy > 0 && details.boundary.top) return false;
+      if (delta.dy < 0 && details.boundary.bottom) return false;
+    }
+
+    state.gestureDetails = GestureDetails(
+      offset: (details.offset ?? Offset.zero) + delta,
+      totalScale: details.totalScale,
+      gestureDetails: details,
+      actionType: ActionType.pan,
+      userOffset: true,
+    );
+    return true;
+  }
+
+  void _onInnerPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollEvent &&
+        event.kind == PointerDeviceKind.mouse &&
+        _isVerticallyScrollable &&
+        !DesktopInteractionHub.isCtrlOrMetaPressed()) {
+      final details = _gestureKey.currentState?.gestureDetails;
+      if (details != null) {
+        _wheelPanOverride = (
+          scale: details.totalScale ?? 1.0,
+          offset: (details.offset ?? Offset.zero) +
+              Offset(-event.scrollDelta.dx, -event.scrollDelta.dy),
+        );
+      }
+    }
+  }
+
+  void _onOuterPointerSignal(PointerSignalEvent event) {
+    final override = _wheelPanOverride;
+    _wheelPanOverride = null;
+    if (override == null) return;
+    final state = _gestureKey.currentState;
+    final current = state?.gestureDetails;
+    if (state == null || current == null) return;
+    state.gestureDetails = GestureDetails(
+      offset: override.offset,
+      totalScale: override.scale,
+      gestureDetails: current,
+      actionType: ActionType.pan,
+      userOffset: true,
+    );
+  }
 
   @override
   void initState() {
@@ -907,6 +1027,9 @@ class _ExtendedImageCanvasState extends State<_ExtendedImageCanvas>
   void didUpdateWidget(covariant _ExtendedImageCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.provider != oldWidget.provider) {
+      _quarterTurns = widget.initialQuarterTurns % 4;
+      _mirror = widget.initialMirror;
+      _syncNotifier(widget.mirrorNotifier, _mirror);
       _selectedFitMode = null;
       _lastMetrics = null;
     }
@@ -1175,26 +1298,36 @@ class _ExtendedImageCanvasState extends State<_ExtendedImageCanvas>
   @override
   Widget build(BuildContext context) {
     return SizedBox.expand(
-      child: ExtendedImage(
-        image: _effectiveProvider(),
-        width: double.infinity,
-        height: double.infinity,
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.center,
-        filterQuality: FilterQuality.medium,
-        gaplessPlayback: true,
-        mode: ExtendedImageMode.gesture,
-        extendedImageGestureKey: _gestureKey,
-        enableSlideOutPage: widget.enableSlideOutPage,
-        initGestureConfigHandler: _buildGestureConfig,
-        onDoubleTap: _onDoubleTap,
-        heroBuilderForSlidingPage: widget.enableHero
-            ? (Widget result) => Hero(
-                  tag: widget.heroTag,
-                  transitionOnUserGestures: true,
-                  child: result,
-                )
-            : null,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerSignal: _onOuterPointerSignal,
+        child: ExtendedImage(
+          image: _effectiveProvider(),
+          width: double.infinity,
+          height: double.infinity,
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.center,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          mode: ExtendedImageMode.gesture,
+          extendedImageGestureKey: _gestureKey,
+          enableSlideOutPage: widget.enableSlideOutPage,
+          initGestureConfigHandler: _buildGestureConfig,
+          onDoubleTap: _onDoubleTap,
+          heroBuilderForSlidingPage: (Widget result) {
+            final Widget wrapped = Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerSignal: _onInnerPointerSignal,
+              child: result,
+            );
+            if (!widget.enableHero) return wrapped;
+            return Hero(
+              tag: widget.heroTag,
+              transitionOnUserGestures: true,
+              child: wrapped,
+            );
+          },
+        ),
       ),
     );
   }
@@ -1208,8 +1341,29 @@ class ImageController {
   final bool canReturnImageData;
   final int quarterTurns;
   final bool mirror;
+  final List<PostBase> galleryPosts;
+  final RxInt galleryIndex;
 
   bool _isPainted = false;
+
+  bool get hasGallery => galleryPosts.length > 1;
+
+  bool get canGoPrev => hasGallery && galleryIndex.value > 0;
+
+  bool get canGoNext =>
+      hasGallery && galleryIndex.value < galleryPosts.length - 1;
+
+  bool selectGalleryIndex(int index) {
+    if (!hasGallery || index < 0 || index >= galleryPosts.length) {
+      return false;
+    }
+    if (index == galleryIndex.value) return false;
+    galleryIndex.value = index;
+    post.value = galleryPosts[index];
+    imageData.value = null;
+    _isPainted = false;
+    return true;
+  }
 
   ImageController({
     required this.heroTag,
@@ -1219,11 +1373,17 @@ class ImageController {
     this.canReturnImageData = false,
     this.quarterTurns = 0,
     this.mirror = false,
+    this.galleryPosts = const [],
+    int initialGalleryIndex = 0,
   })  : assert(post == null || post.hasImage),
         assert((post != null && imageData == null) ||
             (post == null && imageData != null)),
         post = Rxn(post),
-        imageData = Rxn(imageData);
+        imageData = Rxn(imageData),
+        galleryIndex = initialGalleryIndex
+            .clamp(0, max(galleryPosts.length - 1, 0))
+            .toInt()
+            .obs;
 }
 
 class ImageView extends StatefulWidget {
@@ -1254,14 +1414,44 @@ class _ImageViewState extends State<ImageView> {
     _controller = widget.controller ?? Get.arguments as ImageController;
     _isOverlayShown = (kIsWeb || GetPlatform.isDesktop).obs;
     _mirrorNotifier.value = _controller.mirror;
+    DesktopInteractionHub.instance.pushMainShortcutsSuppression();
   }
 
   @override
   void dispose() {
+    DesktopInteractionHub.instance.popMainShortcutsSuppression();
     _scaleNotifier.dispose();
     _fitModeNotifier.dispose();
     _mirrorNotifier.dispose();
     super.dispose();
+  }
+
+  void _goPrevImage() {
+    if (_controller.canGoPrev) {
+      _controller.selectGalleryIndex(_controller.galleryIndex.value - 1);
+    }
+  }
+
+  void _goNextImage() {
+    if (_controller.canGoNext) {
+      _controller.selectGalleryIndex(_controller.galleryIndex.value + 1);
+    }
+  }
+
+  void _handleArrowLeft() {
+    final bool panned =
+        _canvasKey.currentState?.panBy(const Offset(96.0, 0.0)) ?? false;
+    if (!panned) {
+      _goPrevImage();
+    }
+  }
+
+  void _handleArrowRight() {
+    final bool panned =
+        _canvasKey.currentState?.panBy(const Offset(-96.0, 0.0)) ?? false;
+    if (!panned) {
+      _goNextImage();
+    }
   }
 
   int get _disposeDistance => Get.isRegistered<SettingsService>()
@@ -1501,11 +1691,29 @@ class _ImageViewState extends State<ImageView> {
             return Obx(() {
               final PostBase? post = _controller.post.value;
               final Uint8List? imageData = _controller.imageData.value;
+              final int galleryIndex = _controller.galleryIndex.value;
+              final bool hasGallery = _controller.hasGallery;
 
               return CallbackShortcuts(
                 bindings: <ShortcutActivator, VoidCallback>{
                   const SingleActivator(LogicalKeyboardKey.escape):
                       _handlePopRequest,
+                  const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+                      _canvasKey.currentState?.panBy(const Offset(0.0, 96.0)),
+                  const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+                      _canvasKey.currentState?.panBy(const Offset(0.0, -96.0)),
+                  const SingleActivator(LogicalKeyboardKey.arrowLeft):
+                      _handleArrowLeft,
+                  const SingleActivator(LogicalKeyboardKey.arrowRight):
+                      _handleArrowRight,
+                  const SingleActivator(LogicalKeyboardKey.pageUp):
+                      _goPrevImage,
+                  const SingleActivator(LogicalKeyboardKey.pageDown):
+                      _goNextImage,
+                  const SingleActivator(LogicalKeyboardKey.bracketLeft):
+                      _goPrevImage,
+                  const SingleActivator(LogicalKeyboardKey.bracketRight):
+                      _goNextImage,
                   const SingleActivator(LogicalKeyboardKey.equal): () =>
                       _canvasKey.currentState?.zoomIn(),
                   const SingleActivator(LogicalKeyboardKey.numpadAdd): () =>
@@ -1561,6 +1769,46 @@ class _ImageViewState extends State<ImageView> {
                             child: _buildImageBody(viewportSize),
                           ),
                         ),
+                        if (hasGallery && _isOverlayShown.value) ...[
+                          if (_controller.canGoPrev)
+                            Positioned(
+                              left: 16.0,
+                              top: 0.0,
+                              bottom: 0.0,
+                              child: Center(
+                                child: Material(
+                                  color: const Color(0x991E1E1E),
+                                  shape: const CircleBorder(),
+                                  child: IconButton(
+                                    tooltip: '上一张 (← / [)',
+                                    iconSize: 28.0,
+                                    color: Colors.white,
+                                    icon: const Icon(Icons.chevron_left),
+                                    onPressed: _goPrevImage,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          if (_controller.canGoNext)
+                            Positioned(
+                              right: 16.0,
+                              top: 0.0,
+                              bottom: 0.0,
+                              child: Center(
+                                child: Material(
+                                  color: const Color(0x991E1E1E),
+                                  shape: const CircleBorder(),
+                                  child: IconButton(
+                                    tooltip: '下一张 (→ / ])',
+                                    iconSize: 28.0,
+                                    color: Colors.white,
+                                    icon: const Icon(Icons.chevron_right),
+                                    onPressed: _goNextImage,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                         if (post != null)
                           _TopOverlay(
                             post: post,
@@ -1576,6 +1824,12 @@ class _ImageViewState extends State<ImageView> {
                           isPainted: _controller._isPainted,
                           canReturnImageData: _controller.canReturnImageData,
                           viewportSize: viewportSize,
+                          galleryIndex: galleryIndex,
+                          galleryCount: _controller.galleryPosts.length,
+                          onPrevImage:
+                              _controller.canGoPrev ? _goPrevImage : null,
+                          onNextImage:
+                              _controller.canGoNext ? _goNextImage : null,
                           onBack: _handlePopRequest,
                           onZoomIn: () => _canvasKey.currentState?.zoomIn(),
                           onZoomOut: () => _canvasKey.currentState?.zoomOut(),

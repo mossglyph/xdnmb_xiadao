@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_swipe_detector/flutter_swipe_detector.dart';
 import 'package:get/get.dart';
 import 'package:showcaseview/showcaseview.dart';
@@ -26,6 +26,7 @@ import '../data/services/version.dart';
 import '../data/services/xdnmb_client.dart';
 import '../modules/edit_post.dart';
 import '../routes/routes.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/extensions.dart';
 import '../utils/image.dart';
 import '../utils/navigation.dart';
@@ -378,6 +379,9 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
           controller.refreshPage();
         }
       },
+      onDoubleTap: () {
+        DesktopInteractionHub.instance.scrollControllerToTop(controller);
+      },
       child: AppBar(
         primary: !useAutoHide && !hasTopTabBar,
         automaticallyImplyLeading: false,
@@ -389,7 +393,7 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
         actions: [
           if (isWide && (kIsWeb || GetPlatform.isDesktop))
             IconButton(
-              tooltip: '刷新',
+              tooltip: '刷新 (F5 / Ctrl+R)',
               icon: const Icon(Icons.refresh, size: 20.0),
               onPressed: () {
                 if (controller.isThreadType) {
@@ -401,7 +405,7 @@ class PostListAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
           if (isSplitPane && controller.canPost)
             IconButton(
-              tooltip: controller.isThreadType ? '回复本串' : '在此版块发串',
+              tooltip: controller.isThreadType ? '回复本串 (R)' : '在此版块发串 (N)',
               icon: Icon(
                 controller.isThreadType
                     ? Icons.reply_outlined
@@ -1184,34 +1188,74 @@ class _SplitWorkspaceBodyState extends State<_SplitWorkspaceBody> {
 
               return Row(
                 children: [
-                  SizedBox(
-                    width: masterWidth,
-                    child: Column(
-                      children: [
-                        PostListAppBar(
-                          explicitController: master.controller,
-                          isSplitPane: true,
-                          useDockedSidebar: true,
-                          hasTopTabBar: widget.hasTopTabBar,
-                          customOnPop: part.masterIndex > 0
-                              ? () =>
-                                  stacks.popMasterController(widget.tabIndex)
-                              : null,
+                  MouseRegion(
+                    onEnter: (event) {
+                      if (event.kind == PointerDeviceKind.mouse) {
+                        DesktopInteractionHub.instance
+                            .setHoveredPane(ActivePane.master);
+                      }
+                    },
+                    onExit: (event) {
+                      if (event.kind == PointerDeviceKind.mouse) {
+                        DesktopInteractionHub.instance
+                            .clearHoveredPane(ActivePane.master);
+                      }
+                    },
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerDown: (_) => DesktopInteractionHub.instance
+                          .markPaneInteracted(ActivePane.master),
+                      child: SizedBox(
+                        width: masterWidth,
+                        child: Column(
+                          children: [
+                            PostListAppBar(
+                              explicitController: master.controller,
+                              isSplitPane: true,
+                              useDockedSidebar: true,
+                              hasTopTabBar: widget.hasTopTabBar,
+                              customOnPop: part.masterIndex > 0
+                                  ? () => stacks
+                                      .popMasterController(widget.tabIndex)
+                                  : null,
+                            ),
+                            Expanded(
+                              child: PostListScope(
+                                key: ValueKey<int>(master.key),
+                                controller: master.controller,
+                                isMasterPane: true,
+                                child: _buildBodyWidgetForController(
+                                    master.controller),
+                              ),
+                            ),
+                          ],
                         ),
-                        Expanded(
-                          child: PostListScope(
-                            key: ValueKey<int>(master.key),
-                            controller: master.controller,
-                            isMasterPane: true,
-                            child: _buildBodyWidgetForController(
-                                master.controller),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                   SplitPaneDivider(totalWidth: totalWidth),
-                  Expanded(child: rightPane),
+                  Expanded(
+                    child: MouseRegion(
+                      onEnter: (event) {
+                        if (event.kind == PointerDeviceKind.mouse) {
+                          DesktopInteractionHub.instance
+                              .setHoveredPane(ActivePane.detail);
+                        }
+                      },
+                      onExit: (event) {
+                        if (event.kind == PointerDeviceKind.mouse) {
+                          DesktopInteractionHub.instance
+                              .clearHoveredPane(ActivePane.detail);
+                        }
+                      },
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (_) => DesktopInteractionHub.instance
+                            .markPaneInteracted(ActivePane.detail),
+                        child: rightPane,
+                      ),
+                    ),
+                  ),
                 ],
               );
             });
@@ -1983,22 +2027,6 @@ class _PostListViewState extends State<PostListView>
     }
   }
 
-  bool _isTextInputFocused() {
-    final focus = FocusManager.instance.primaryFocus;
-    if (focus?.context == null) return false;
-    return focus!.context!.widget is EditableText ||
-        focus.context!.findAncestorWidgetOfExactType<EditableText>() != null;
-  }
-
-  void _refreshCurrent() {
-    final c = PostListController.get();
-    if (c.isThreadType) {
-      c.refresh();
-    } else {
-      c.refreshPage(c.page);
-    }
-  }
-
   @override
   void didChangeMetrics() => PersistentDataService.to.updateKeyboardHeight();
 
@@ -2007,10 +2035,18 @@ class _PostListViewState extends State<PostListView>
     super.initState();
 
     WidgetsBinding.instance.addObserver(this);
+    DesktopInteractionHub.instance.onEscapeSplitPanel =
+        _editPostBSController.handleSplitEscape;
   }
 
   @override
   void dispose() {
+    if (identical(
+      DesktopInteractionHub.instance.onEscapeSplitPanel,
+      _editPostBSController.handleSplitEscape,
+    )) {
+      DesktopInteractionHub.instance.onEscapeSplitPanel = null;
+    }
     WidgetsBinding.instance.removeObserver(this);
 
     super.dispose();
@@ -2060,27 +2096,7 @@ class _PostListViewState extends State<PostListView>
                 const Duration(seconds: 2), () => canPop.value = false);
           }
         },
-        child: CallbackShortcuts(
-          bindings: <ShortcutActivator, VoidCallback>{
-            const SingleActivator(LogicalKeyboardKey.f5): _refreshCurrent,
-            const SingleActivator(LogicalKeyboardKey.escape): () {
-              if (_isTextInputFocused()) {
-                FocusManager.instance.primaryFocus?.unfocus();
-                return;
-              }
-              if (_editPostBSController.handleSplitEscape()) {
-                return;
-              }
-              if (postListkey()?.currentState?.canPop() ?? false) {
-                postListBack();
-              } else if (stacks.controllersCount() > 1) {
-                postListPop();
-              }
-            },
-          },
-          child: Focus(
-            autofocus: true,
-            child: LayoutBuilder(builder: (context, constraints) {
+        child: LayoutBuilder(builder: (context, constraints) {
               final theme = Theme.of(context);
               final media = MediaQuery.of(context);
               PostListView.padding = Rx(media.padding);
@@ -2301,8 +2317,6 @@ class _PostListViewState extends State<PostListView>
                 }
               });
             }),
-          ),
-        ),
       );
     });
   }
