@@ -53,7 +53,7 @@ class _WideLayoutSettings extends StatelessWidget {
           ),
           SwitchListTile(
             title: const Text('宽屏显示顶部多标签栏'),
-            subtitle: const Text('支持鼠标中键关闭与右键菜单管理标签页'),
+            subtitle: const Text('支持全部标签页下拉预览、鼠标中键关闭与右键菜单管理'),
             value: settings.showWideTabBar,
             onChanged: (value) => settings.showWideTabBar = value,
           ),

@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:xdnmb_api/xdnmb_api.dart' hide ForumList;
 
 import '../data/models/controller.dart';
 import '../data/services/settings.dart';
@@ -10,6 +11,7 @@ import '../modules/post_list.dart';
 import '../routes/routes.dart';
 import '../utils/extensions.dart';
 import '../utils/navigation.dart';
+import '../utils/text.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
 import 'anchored_popover.dart';
@@ -27,22 +29,90 @@ import 'tag.dart';
 import 'tagged.dart';
 import 'thread.dart';
 
-/// 宽屏（安卓平板横屏 / 桌面端 / 宽屏 H5）常驻可折叠左侧导航栏
-class WideSidebar extends StatefulWidget {
-  const WideSidebar({super.key});
+final RegExp _hiddenTagBlockRegex = RegExp(r'\[h\].*?\[/h\]', dotAll: true);
+final RegExp _whitespaceCollapseRegex = RegExp(r'\s+');
+final RegExp _brTagRegex = RegExp(r'<br\s*/?>', caseSensitive: false);
 
-  @override
-  State<WideSidebar> createState() => _WideSidebarState();
+String _normalizeTabPreviewText(String raw) => raw
+    .replaceAll(_hiddenTagBlockRegex, '[反白]')
+    .replaceAll(_whitespaceCollapseRegex, ' ')
+    .trim();
+
+String _htmlToSingleLineText(BuildContext context, String html) =>
+    htmlToPlainText(context, html.replaceAll(_brTagRegex, ' '));
+
+/// 提取宽屏串标签页的简洁摘要（优先使用有效标题，其次首楼正文纯文本，反白内容脱敏为「[反白]」）
+String? formatThreadTabPreview({
+  String? title,
+  String? plainContent,
+  bool hasImage = false,
+  int maxLength = 80,
+}) {
+  final trimmedTitle = title != null ? _normalizeTabPreviewText(title) : '';
+  if (trimmedTitle.isNotEmpty && trimmedTitle != '无标题') {
+    return trimmedTitle.length > maxLength
+        ? '${trimmedTitle.substring(0, maxLength)}…'
+        : trimmedTitle;
+  }
+
+  final cleanedContent =
+      plainContent != null ? _normalizeTabPreviewText(plainContent) : '';
+  if (cleanedContent.isNotEmpty) {
+    return cleanedContent.length > maxLength
+        ? '${cleanedContent.substring(0, maxLength)}…'
+        : cleanedContent;
+  }
+
+  if (hasImage) {
+    return '分享图片';
+  }
+
+  return null;
 }
 
-class _WideSidebarState extends State<WideSidebar> {
-  /// 0: 版块列表, 1: 标签页列表
-  int _sectionIndex = 0;
-
-  void _openNewDefaultTab() {
-    final settings = SettingsService.to;
-    openNewTab(ForumTypeController.fromForumData(forum: settings.initialForum));
+void _jumpToWideTab(int index) {
+  final pageState = PostListPage.pageKey.currentState;
+  if (pageState != null) {
+    pageState.jumpToPage(index);
+  } else {
+    ControllerStacksService.to.index = index;
   }
+}
+
+void _closeWideTab(int index) {
+  final stacks = ControllerStacksService.to;
+  if (stacks.length <= 1) return;
+  stacks.removeStackAt(index);
+  _jumpToWideTab(stacks.index);
+}
+
+void _closeOtherWideTabs(int keepIndex) {
+  final stacks = ControllerStacksService.to;
+  for (int i = stacks.length - 1; i >= 0; i--) {
+    if (i != keepIndex && stacks.length > 1) {
+      stacks.removeStackAt(i);
+    }
+  }
+  _jumpToWideTab(stacks.index);
+}
+
+void _openNewDefaultWideTab() {
+  final settings = SettingsService.to;
+  openNewTab(ForumTypeController.fromForumData(forum: settings.initialForum));
+}
+
+void _reopenClosedWideTab() {
+  final stacks = ControllerStacksService.to;
+  final newIndex = stacks.reopenLastClosedTab();
+  if (newIndex != null) {
+    _jumpToWideTab(newIndex);
+    showToast('已恢复最近关闭的标签页');
+  }
+}
+
+/// 宽屏（安卓平板横屏 / 桌面端 / 宽屏 H5）常驻可折叠左侧版块导航栏
+class WideSidebar extends StatelessWidget {
+  const WideSidebar({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -58,6 +128,7 @@ class _WideSidebarState extends State<WideSidebar> {
 
     return Obx(() {
       final expanded = settings.wideSidebarExpandedRx;
+      final showTopTabBar = settings.showWideTabBarRx;
 
       if (!expanded) {
         return Material(
@@ -89,24 +160,13 @@ class _WideSidebarState extends State<WideSidebar> {
                 IconButton(
                   tooltip: '版块列表',
                   icon: const Icon(Icons.dashboard_outlined),
-                  onPressed: () {
-                    setState(() => _sectionIndex = 0);
-                    settings.wideSidebarExpanded = true;
-                  },
+                  onPressed: () => settings.wideSidebarExpanded = true,
                 ),
-                IconButton(
-                  tooltip: '标签页列表',
-                  icon: const Icon(Icons.tab_outlined),
-                  onPressed: () {
-                    setState(() => _sectionIndex = 1);
-                    settings.wideSidebarExpanded = true;
-                  },
-                ),
-                IconButton(
-                  tooltip: '新建标签页 (Ctrl+T)',
-                  icon: const Icon(Icons.add_box_outlined),
-                  onPressed: _openNewDefaultTab,
-                ),
+                if (!showTopTabBar)
+                  const WideTabsOverviewButton(
+                    placement: PopoverPlacement.right,
+                    compactRail: true,
+                  ),
                 const Spacer(),
                 const SearchButton(),
                 const HistoryButton(),
@@ -152,88 +212,82 @@ class _WideSidebarState extends State<WideSidebar> {
                 padding: EdgeInsets.only(
                     top: topPadding, left: 10.0, right: 4.0),
                 color: appBarBg,
-                child: Row(
-                  children: [
-                    Text(
-                      '霞岛EX',
-                      style: (theme.appBarTheme.titleTextStyle ??
-                              theme.textTheme.titleMedium)
-                          ?.apply(color: onAppBar),
+                child: IconButtonTheme(
+                  data: IconButtonThemeData(
+                    style: IconButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.all(6.0),
+                      minimumSize: const Size(34.0, 34.0),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
-                    const Spacer(),
-                    const DarkModeButton(),
-                    SearchButton(iconColor: onAppBar),
-                    SettingsButton(iconColor: onAppBar),
-                    IconButton(
-                      tooltip: '快捷键与键鼠指南 (? / F1)',
-                      icon: Icon(Icons.keyboard_outlined, color: onAppBar),
-                      onPressed: showShortcutCheatSheetDialog,
-                    ),
-                    IconButton(
-                      tooltip: '收起侧边栏 (Ctrl+B)',
-                      icon: Icon(Icons.menu_open, color: onAppBar),
-                      onPressed: () => settings.wideSidebarExpanded = false,
-                    ),
-                  ],
+                  ),
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          '霞岛EX',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: (theme.appBarTheme.titleTextStyle ??
+                                  theme.textTheme.titleMedium)
+                              ?.apply(color: onAppBar),
+                        ),
+                      ),
+                      const Spacer(),
+                      const DarkModeButton(),
+                      SearchButton(iconColor: onAppBar),
+                      SettingsButton(iconColor: onAppBar),
+                      IconButton(
+                        tooltip: '快捷键与键鼠指南 (? / F1)',
+                        icon: Icon(Icons.keyboard_outlined, color: onAppBar),
+                        onPressed: showShortcutCheatSheetDialog,
+                      ),
+                      IconButton(
+                        tooltip: '收起侧边栏 (Ctrl+B)',
+                        icon: Icon(Icons.menu_open, color: onAppBar),
+                        onPressed: () => settings.wideSidebarExpanded = false,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8.0, vertical: 6.0),
+                padding: const EdgeInsets.fromLTRB(12.0, 4.0, 6.0, 4.0),
                 child: Row(
                   children: [
-                    Expanded(
-                      child: SegmentedButton<int>(
-                        showSelectedIcon: false,
-                        style: const ButtonStyle(
-                          visualDensity: VisualDensity.compact,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        ),
-                        segments: const [
-                          ButtonSegment<int>(
-                            value: 0,
-                            label: Text('版块'),
-                            icon: Icon(Icons.forum_outlined, size: 16.0),
-                          ),
-                          ButtonSegment<int>(
-                            value: 1,
-                            label: Text('标签页'),
-                            icon: Icon(Icons.tab_outlined, size: 16.0),
-                          ),
-                        ],
-                        selected: {_sectionIndex},
-                        onSelectionChanged: (selection) {
-                          setState(() => _sectionIndex = selection.first);
-                        },
+                    Icon(
+                      Icons.forum_outlined,
+                      size: 17.0,
+                      color: theme.iconTheme.color?.withValues(alpha: 0.8),
+                    ),
+                    const SizedBox(width: 6.0),
+                    Text(
+                      '版块',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 4.0),
-                    if (_sectionIndex == 0) ...[
-                      const ForumGroupToggleAllButton(
-                        visualDensity: VisualDensity.compact,
+                    const Spacer(),
+                    if (!showTopTabBar)
+                      const WideTabsOverviewButton(
+                        placement: PopoverPlacement.below,
                       ),
-                      if (client.isReady.value)
-                        const IconButton(
-                          visualDensity: VisualDensity.compact,
-                          tooltip: '版块排序与显隐管理',
-                          icon: Icon(Icons.swap_vert, size: 20.0),
-                          onPressed: AppRoutes.toReorderForums,
-                        ),
-                    ] else if (_sectionIndex == 1)
-                      IconButton(
+                    const ForumGroupToggleAllButton(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    if (client.isReady.value)
+                      const IconButton(
                         visualDensity: VisualDensity.compact,
-                        tooltip: '新建标签页',
-                        icon: const Icon(Icons.add, size: 20.0),
-                        onPressed: _openNewDefaultTab,
+                        tooltip: '版块排序与显隐管理',
+                        icon: Icon(Icons.swap_vert, size: 20.0),
+                        onPressed: AppRoutes.toReorderForums,
                       ),
                   ],
                 ),
               ),
               const Divider(height: 1.0, thickness: 1.0),
               Expanded(
-                child: _sectionIndex == 0
-                    ? ForumList(onTapEnd: () {})
-                    : TabList(onTapEnd: () {}),
+                child: ForumList(onTapEnd: () {}),
               ),
               const Divider(height: 1.0, thickness: 1.0),
               Padding(
@@ -258,6 +312,181 @@ class _WideSidebarState extends State<WideSidebar> {
   }
 }
 
+/// 全部标签页下拉按钮：点击弹出锚定气泡展示带首楼正文预览的垂直标签页列表
+class WideTabsOverviewButton extends StatelessWidget {
+  final PopoverPlacement placement;
+  final bool compactRail;
+
+  const WideTabsOverviewButton({
+    super.key,
+    this.placement = PopoverPlacement.below,
+    this.compactRail = false,
+  });
+
+  void _openTabsPopover(BuildContext context) {
+    showAnchoredPopover<void>(
+      anchorContext: context,
+      width: 340.0,
+      maxHeight: 460.0,
+      placement: placement,
+      builder: (popoverContext) => _WideTabsPopoverContent(
+        onClose: () => Navigator.of(popoverContext).pop(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stacks = ControllerStacksService.to;
+    final theme = Theme.of(context);
+    final fgColor = theme.iconTheme.color ??
+        theme.textTheme.bodyMedium?.color ??
+        theme.colorScheme.onSurface;
+
+    return Obx(() {
+      final count = stacks.length;
+
+      final Widget countBadge = Container(
+        constraints: const BoxConstraints(minWidth: 19.0, minHeight: 18.0),
+        padding: const EdgeInsets.symmetric(horizontal: 4.0, vertical: 1.0),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(4.0),
+          border: Border.all(
+            color: fgColor.withValues(alpha: 0.55),
+            width: 1.2,
+          ),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '$count',
+          style: (theme.textTheme.labelSmall ?? const TextStyle()).copyWith(
+            fontSize: 11.0,
+            fontWeight: FontWeight.w600,
+            color: fgColor,
+            height: 1.1,
+          ),
+        ),
+      );
+
+      if (compactRail) {
+        return IconButton(
+          tooltip: '全部标签页（$count）',
+          onPressed: () => _openTabsPopover(context),
+          icon: countBadge,
+        );
+      }
+
+      return Tooltip(
+        message: '全部标签页（$count）',
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(6.0),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(6.0),
+            onTap: () => _openTabsPopover(context),
+            child: Padding(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 6.0, vertical: 5.0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  countBadge,
+                  const SizedBox(width: 2.0),
+                  Icon(
+                    Icons.keyboard_arrow_down,
+                    size: 17.0,
+                    color: fgColor,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+class _WideTabsPopoverContent extends StatelessWidget {
+  final VoidCallback onClose;
+
+  const _WideTabsPopoverContent({required this.onClose});
+
+  @override
+  Widget build(BuildContext context) {
+    final stacks = ControllerStacksService.to;
+    final theme = Theme.of(context);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Obx(() {
+          final count = stacks.length;
+          return ListenBuilder(
+            listenable: stacks.notifier,
+            builder: (context, _) => Padding(
+              padding: const EdgeInsets.fromLTRB(14.0, 6.0, 6.0, 6.0),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.tab_outlined,
+                    size: 17.0,
+                    color: theme.iconTheme.color?.withValues(alpha: 0.8),
+                  ),
+                  const SizedBox(width: 6.0),
+                  Text(
+                    '全部标签页 ($count)',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
+                  if (stacks.canReopenClosedTab)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: '恢复已关闭标签页 (Ctrl+Shift+T)',
+                      icon: const Icon(Icons.restore, size: 18.0),
+                      onPressed: () {
+                        _reopenClosedWideTab();
+                        onClose();
+                      },
+                    ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: '新建标签页 (Ctrl+T)',
+                    icon: const Icon(Icons.add, size: 19.0),
+                    onPressed: () {
+                      _openNewDefaultWideTab();
+                      onClose();
+                    },
+                  ),
+                  if (count > 1)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: '关闭其他标签页',
+                      icon: const Icon(Icons.tab_unselected_outlined, size: 18.0),
+                      onPressed: () {
+                        _closeOtherWideTabs(stacks.index);
+                        onClose();
+                      },
+                    ),
+                ],
+              ),
+            ),
+          );
+        }),
+        const Divider(height: 1.0, thickness: 1.0),
+        Flexible(
+          child: TabList(
+            centerContent: false,
+            onTapEnd: onClose,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _CompactTabLabel extends StatelessWidget {
   final PostListController controller;
   final bool isSelected;
@@ -279,24 +508,41 @@ class _CompactTabLabel extends StatelessWidget {
       case PostListType.onlyPoThread:
         final threadController = controller as ThreadTypeController;
         return Obx(() {
-          final forumId = threadController.mainPost?.forumId;
+          final mainPost = threadController.mainPost;
+          final forumId = mainPost?.forumId;
+          final preview = formatThreadTabPreview(
+            title: mainPost?.title,
+            plainContent: mainPost != null
+                ? _htmlToSingleLineText(context, mainPost.content)
+                : null,
+            hasImage: mainPost?.hasImage ?? false,
+          );
+          final labelText = preview ?? threadController.id.toPostNumber();
+          final forumColor =
+              theme.textTheme.bodySmall?.color?.withValues(alpha: 0.72) ??
+                  theme.hintColor;
+
           return Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (forumId != null) ...[
                 ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 80.0),
+                  constraints: const BoxConstraints(maxWidth: 68.0),
                   child: ForumName(
                     forumId: forumId,
                     maxLines: 1,
-                    textStyle: style.copyWith(fontSize: 13.0),
+                    textStyle: style.copyWith(
+                      fontSize: 12.0,
+                      fontWeight: FontWeight.normal,
+                      color: forumColor,
+                    ),
                   ),
                 ),
-                const SizedBox(width: 4.0),
+                const SizedBox(width: 5.0),
               ],
               Flexible(
                 child: Text(
-                  threadController.id.toPostNumber(),
+                  labelText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: style,
@@ -358,37 +604,6 @@ class _WideTabBarState extends State<WideTabBar> {
     super.dispose();
   }
 
-  void _closeTab(int index) {
-    final stacks = ControllerStacksService.to;
-    if (stacks.length <= 1) return;
-    stacks.removeStackAt(index);
-    PostListPage.pageKey.currentState?.jumpToPage(stacks.index);
-  }
-
-  void _closeOtherTabs(int keepIndex) {
-    final stacks = ControllerStacksService.to;
-    for (int i = stacks.length - 1; i >= 0; i--) {
-      if (i != keepIndex && stacks.length > 1) {
-        stacks.removeStackAt(i);
-      }
-    }
-    PostListPage.pageKey.currentState?.jumpToPage(stacks.index);
-  }
-
-  void _openNewDefaultTab() {
-    final settings = SettingsService.to;
-    openNewTab(ForumTypeController.fromForumData(forum: settings.initialForum));
-  }
-
-  void _reopenClosedTab() {
-    final stacks = ControllerStacksService.to;
-    final newIndex = stacks.reopenLastClosedTab();
-    if (newIndex != null) {
-      PostListPage.pageKey.currentState?.jumpToPage(newIndex);
-      showToast('已恢复最近关闭的标签页');
-    }
-  }
-
   void _handleHorizontalWheel(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || !_tabScrollController.hasClients) {
       return;
@@ -418,27 +633,27 @@ class _WideTabBarState extends State<WideTabBar> {
         CursorContextMenuItem(
           icon: Icons.add_box_outlined,
           label: '新建标签页 (Ctrl+T)',
-          onTap: _openNewDefaultTab,
+          onTap: _openNewDefaultWideTab,
         ),
         if (stacks.canReopenClosedTab)
           CursorContextMenuItem(
             icon: Icons.restore,
             label: '恢复已关闭标签页 (Ctrl+Shift+T)',
-            onTap: _reopenClosedTab,
+            onTap: _reopenClosedWideTab,
           ),
         if (stacks.length > 1)
           CursorContextMenuItem(
             icon: Icons.close,
             label: '关闭此标签页 (Ctrl+W)',
             dividerBefore: true,
-            onTap: () => _closeTab(index),
+            onTap: () => _closeWideTab(index),
           ),
         if (stacks.length > 1)
           CursorContextMenuItem(
             icon: Icons.tab_unselected_outlined,
             label: '关闭其他标签页',
             isDestructive: true,
-            onTap: () => _closeOtherTabs(index),
+            onTap: () => _closeOtherWideTabs(index),
           ),
       ],
     );
@@ -485,9 +700,8 @@ class _WideTabBarState extends State<WideTabBar> {
                           controller: controller,
                           isSelected: isSelected,
                           canClose: count > 1,
-                          onSelect: () => PostListPage.pageKey.currentState
-                              ?.jumpToPage(index),
-                          onClose: () => _closeTab(index),
+                          onSelect: () => _jumpToWideTab(index),
+                          onClose: () => _closeWideTab(index),
                           onContextMenu: (pos) =>
                               _showTabContextMenu(context, pos, index),
                         );
@@ -501,8 +715,9 @@ class _WideTabBarState extends State<WideTabBar> {
               visualDensity: VisualDensity.compact,
               tooltip: '新建标签页 (Ctrl+T)',
               icon: const Icon(Icons.add, size: 19.0),
-              onPressed: _openNewDefaultTab,
+              onPressed: _openNewDefaultWideTab,
             ),
+            const WideTabsOverviewButton(placement: PopoverPlacement.below),
             const WideLayoutModeToggleButton(),
             const SizedBox(width: 4.0),
           ],
@@ -537,6 +752,40 @@ class _WideTabChipState extends State<_WideTabChip> {
   bool _hovered = false;
   bool _closeHovered = false;
 
+  String _buildThreadTooltip(
+    BuildContext context,
+    ThreadTypeController threadController,
+  ) {
+    final postNumber = threadController.id.toPostNumber();
+    final mainPost = threadController.mainPost;
+    if (mainPost == null) {
+      return postNumber;
+    }
+
+    final title = _normalizeTabPreviewText(mainPost.title);
+    final hasValidTitle = title.isNotEmpty && title != '无标题';
+    final plainBody = _normalizeTabPreviewText(
+      _htmlToSingleLineText(context, mainPost.content),
+    );
+    final bodyPreview = plainBody.length > 120
+        ? '${plainBody.substring(0, 120)}…'
+        : plainBody;
+
+    if (hasValidTitle && bodyPreview.isNotEmpty) {
+      return '$postNumber · $title\n$bodyPreview';
+    }
+    if (hasValidTitle) {
+      return '$postNumber · $title';
+    }
+    if (bodyPreview.isNotEmpty) {
+      return '$postNumber\n$bodyPreview';
+    }
+    if (mainPost.hasImage) {
+      return '$postNumber\n分享图片';
+    }
+    return postNumber;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -549,7 +798,7 @@ class _WideTabChipState extends State<_WideTabChip> {
                 : Colors.black.withValues(alpha: 0.04))
             : Colors.transparent);
 
-    return MouseRegion(
+    final Widget chip = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (event) {
         if (event.kind != PointerDeviceKind.mouse) return;
@@ -587,7 +836,7 @@ class _WideTabChipState extends State<_WideTabChip> {
                 child: Container(
                   constraints: const BoxConstraints(
                     minWidth: 96.0,
-                    maxWidth: 210.0,
+                    maxWidth: 220.0,
                   ),
                   padding: const EdgeInsets.only(left: 10.0, right: 4.0),
                   decoration: BoxDecoration(
@@ -658,6 +907,19 @@ class _WideTabChipState extends State<_WideTabChip> {
         ),
       ),
     );
+
+    if (widget.controller.isThreadType) {
+      final threadController = widget.controller as ThreadTypeController;
+      return Obx(
+        () => Tooltip(
+          message: _buildThreadTooltip(context, threadController),
+          waitDuration: const Duration(milliseconds: 500),
+          child: chip,
+        ),
+      );
+    }
+
+    return chip;
   }
 }
 
