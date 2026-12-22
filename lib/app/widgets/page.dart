@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
@@ -5,23 +7,28 @@ import 'package:xdnmb_api/xdnmb_api.dart';
 import '../modules/post_list.dart';
 import '../utils/extensions.dart';
 import '../utils/navigation.dart';
+import '../utils/responsive.dart';
+import 'anchored_popover.dart';
 import 'dialog.dart';
 import 'feed.dart';
 import 'thread.dart';
 
-class _JumpPageDialog extends StatefulWidget {
+class _JumpPageContent extends StatefulWidget {
   final int page;
-
   final int? maxPage;
+  final ValueSetter<int> onSubmit;
 
-  // ignore: unused_element
-  const _JumpPageDialog({required this.page, this.maxPage});
+  const _JumpPageContent({
+    required this.page,
+    this.maxPage,
+    required this.onSubmit,
+  });
 
   @override
-  State<_JumpPageDialog> createState() => _JumpPageDialogState();
+  State<_JumpPageContent> createState() => _JumpPageContentState();
 }
 
-class _JumpPageDialogState extends State<_JumpPageDialog> {
+class _JumpPageContentState extends State<_JumpPageContent> {
   final GlobalKey<FormFieldState<String>> _formKey =
       GlobalKey<FormFieldState<String>>();
 
@@ -30,71 +37,148 @@ class _JumpPageDialogState extends State<_JumpPageDialog> {
   @override
   void initState() {
     super.initState();
-
     _controller = TextEditingController(text: '${widget.page}');
+    _controller.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: _controller.text.length,
+    );
   }
 
   @override
   void dispose() {
     _controller.dispose();
-
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) => InputDialog(
-        title: const Text('跳页'),
-        content: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            IconButton(
-                onPressed: () => _controller.text = '1',
-                icon: const Icon(Icons.first_page)),
-            SizedBox(
-              width: 80,
-              child: TextFormField(
-                key: _formKey,
-                controller: _controller,
-                textAlign: TextAlign.center,
-                keyboardType: TextInputType.number,
-                validator: (value) {
-                  final num = value.tryParseInt();
-                  if (num == null ||
-                      (widget.maxPage != null && num > widget.maxPage!)) {
-                    return '请输入页数';
-                  }
+  void _trySubmit() {
+    if (_formKey.currentState?.validate() ?? false) {
+      final parsed = int.tryParse(_controller.text.trim());
+      if (parsed != null) {
+        widget.onSubmit(parsed);
+      }
+    }
+  }
 
-                  return null;
-                },
+  void _jumpDelta(int delta) {
+    final current = _controller.text.trim().tryParseInt() ?? widget.page;
+    final next = widget.maxPage != null
+        ? (current + delta).clamp(1, widget.maxPage!)
+        : max(1, current + delta);
+    widget.onSubmit(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.all(14.0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                '跳转页数',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            if (widget.maxPage != null) const Text('/'),
-            if (widget.maxPage != null) Text('${widget.maxPage}'),
-            IconButton(
-              onPressed: () {
-                if (widget.maxPage != null) {
-                  _controller.text = '${widget.maxPage}';
-                } else {
-                  final page = _controller.text.tryParseInt();
-                  if (page != null) {
-                    _controller.text = '${page + 10}';
+              const Spacer(),
+              if (widget.maxPage != null)
+                Text(
+                  '共 ${widget.maxPage} 页',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.hintColor,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10.0),
+          Row(
+            children: [
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: '首页',
+                onPressed: () => widget.onSubmit(1),
+                icon: const Icon(Icons.first_page),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: '上一页',
+                onPressed: () => _jumpDelta(-1),
+                icon: const Icon(Icons.chevron_left),
+              ),
+              Expanded(
+                child: TextFormField(
+                  key: _formKey,
+                  controller: _controller,
+                  autofocus: true,
+                  textAlign: TextAlign.center,
+                  keyboardType: TextInputType.number,
+                  onFieldSubmitted: (_) => _trySubmit(),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(vertical: 6.0),
+                  ),
+                  validator: (value) {
+                    final num = value?.trim().tryParseInt();
+                    if (num == null ||
+                        num < 1 ||
+                        (widget.maxPage != null && num > widget.maxPage!)) {
+                      return '页数无效';
+                    }
+                    return null;
+                  },
+                ),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: '下一页',
+                onPressed: () => _jumpDelta(1),
+                icon: const Icon(Icons.chevron_right),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: widget.maxPage != null ? '末页' : '后跳 10 页',
+                onPressed: () {
+                  if (widget.maxPage != null) {
+                    widget.onSubmit(widget.maxPage!);
+                  } else {
+                    _jumpDelta(10);
                   }
-                }
-              },
-              icon: const Icon(Icons.last_page),
-            ),
-          ],
-        ),
-        actions: [
+                },
+                icon: const Icon(Icons.last_page),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12.0),
           ElevatedButton(
-            onPressed: () {
-              if (_formKey.currentState!.validate()) {
-                postListBack<int>(result: int.tryParse(_controller.text));
-              }
-            },
-            child: const Text('确定'),
-          )
+            onPressed: _trySubmit,
+            child: const Text('跳转'),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _JumpPageDialog extends StatelessWidget {
+  final int page;
+  final int? maxPage;
+
+  const _JumpPageDialog({required this.page, this.maxPage});
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320.0),
+          child: _JumpPageContent(
+            page: page,
+            maxPage: maxPage,
+            onSubmit: (p) => postListBack<int>(result: p),
+          ),
+        ),
       );
 }
 
@@ -127,8 +211,23 @@ class _PageButtonState extends State<PageButton> {
               maxPage = (widget.controller as FeedController).maxPage;
             }
 
-            final page = await postListDialog<int>(_JumpPageDialog(
-                page: widget.controller.page, maxPage: maxPage));
+            final int? page;
+            if (AppResponsive.isWide(context)) {
+              page = await showAnchoredPopover<int>(
+                anchorContext: context,
+                width: 280.0,
+                maxHeight: 220.0,
+                placement: PopoverPlacement.below,
+                builder: (popoverContext) => _JumpPageContent(
+                  page: widget.controller.page,
+                  maxPage: maxPage,
+                  onSubmit: (p) => Navigator.of(popoverContext).pop(p),
+                ),
+              );
+            } else {
+              page = await postListDialog<int>(_JumpPageDialog(
+                  page: widget.controller.page, maxPage: maxPage));
+            }
             if (page != null) {
               widget.controller.refreshPage(page);
             }

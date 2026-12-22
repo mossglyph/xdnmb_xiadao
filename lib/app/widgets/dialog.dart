@@ -201,85 +201,99 @@ class _NoticeDialogState extends State<NoticeDialog> {
     final settings = SettingsService.to;
     final textStyle = Theme.of(context).textTheme.titleMedium;
 
+    final maxContentHeight = MediaQuery.sizeOf(context).height * 0.58;
+
     return AlertDialog(
       actionsPadding:
-          const EdgeInsets.only(left: 20.0, right: 20.0, bottom: 20.0),
-      actionsAlignment: widget.showCheckbox
-          ? MainAxisAlignment.spaceBetween
-          : MainAxisAlignment.end,
-      contentPadding: const EdgeInsets.fromLTRB(24.0, 10.0, 24.0, 5.0),
+          const EdgeInsets.only(left: 20.0, right: 20.0, bottom: 16.0),
+      contentPadding: const EdgeInsets.fromLTRB(24.0, 12.0, 24.0, 8.0),
       title: ListenBuilder(
           listenable: data.noticeDateListenable,
           builder: (context, child) => data.noticeDate != null
               ? Text('公告 ${formatDay(data.noticeDate!)}')
               : const Text('公告')),
-      content: SingleChildScrollViewWithScrollbar(
-        child: (widget.isAutoUpdate && _updateNotice != null)
-            ? FutureBuilder<void>(
-                future: _updateNotice!,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.done &&
-                      snapshot.hasError) {
-                    showToast(exceptionMessage(snapshot.error!));
+      content: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: AppResponsive.dialogMaxWidth,
+          maxHeight: maxContentHeight,
+        ),
+        child: SingleChildScrollViewWithScrollbar(
+          child: (widget.isAutoUpdate && _updateNotice != null)
+              ? FutureBuilder<void>(
+                  future: _updateNotice!,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.done &&
+                        snapshot.hasError) {
+                      showToast(exceptionMessage(snapshot.error!));
 
-                    return const Center(
-                      child: Text('加载失败', style: AppTheme.boldRed),
-                    );
-                  }
+                      return const Center(
+                        child: Text('加载失败', style: AppTheme.boldRed),
+                      );
+                    }
 
-                  if (snapshot.connectionState == ConnectionState.done) {
-                    return TextContent(
-                      text: data.notice ?? '',
-                      onTapLink: (context, link, text) => parseUrl(url: link),
-                    );
-                  }
+                    if (snapshot.connectionState == ConnectionState.done) {
+                      return TextContent(
+                        text: data.notice ?? '',
+                        onTapLink: (context, link, text) => parseUrl(url: link),
+                      );
+                    }
 
-                  return const Center(child: CircularProgressIndicator());
-                },
-              )
-            : TextContent(
-                text: data.notice ?? '',
-                onTapLink: (context, link, text) => parseUrl(url: link),
-              ),
+                    return const Center(child: CircularProgressIndicator());
+                  },
+                )
+              : TextContent(
+                  text: data.notice ?? '',
+                  onTapLink: (context, link, text) => parseUrl(url: link),
+                ),
+        ),
       ),
       actions: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (widget.showCheckbox)
-              Row(
-                children: [
-                  Obx(
-                    () => AppCheckbox(
-                      value: isChecked.value,
-                      onChanged: (value) {
-                        if (value != null) {
-                          isChecked.value = value;
-                        }
-                      },
-                    ),
-                  ),
-                  Flexible(child: Text('不再提示此条公告', style: textStyle)),
-                ],
-              ),
-            Row(
-              children: [
-                const Spacer(),
-                TextButton(
-                  onPressed: () {
-                    if (widget.showCheckbox) {
-                      settings.showNotice = !isChecked.value;
-                    }
-                    postListBack();
-                  },
-                  child: Text(
-                    '确定',
-                    style: TextStyle(fontSize: textStyle?.fontSize),
+        ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: AppResponsive.dialogMaxWidth),
+          child: Row(
+            mainAxisAlignment: widget.showCheckbox
+                ? MainAxisAlignment.spaceBetween
+                : MainAxisAlignment.end,
+            children: [
+              if (widget.showCheckbox)
+                Flexible(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Obx(
+                        () => AppCheckbox(
+                          value: isChecked.value,
+                          onChanged: (value) {
+                            if (value != null) {
+                              isChecked.value = value;
+                            }
+                          },
+                        ),
+                      ),
+                      Flexible(
+                        child: GestureDetector(
+                          onTap: () => isChecked.value = !isChecked.value,
+                          child: Text('不再提示此条公告', style: textStyle),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
-            ),
-          ],
+              TextButton(
+                onPressed: () {
+                  if (widget.showCheckbox) {
+                    settings.showNotice = !isChecked.value;
+                  }
+                  postListBack();
+                },
+                child: Text(
+                  '确定',
+                  style: TextStyle(fontSize: textStyle?.fontSize),
+                ),
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -392,7 +406,7 @@ class _ForumRuleDialogState extends State<ForumRuleDialog> {
         final forum = forums.forum(widget.forumId);
 
         return AlertDialog(
-          actionsPadding: const EdgeInsets.only(right: 20.0, bottom: 20.0),
+          actionsPadding: const EdgeInsets.only(right: 20.0, bottom: 16.0),
           title: forum != null
               ? ForumName(
                   forumId: forum.id,
@@ -400,29 +414,35 @@ class _ForumRuleDialogState extends State<ForumRuleDialog> {
                   textStyle: Theme.of(context).textTheme.titleLarge,
                   maxLines: 1)
               : const Text('版规'),
-          content: SingleChildScrollViewWithScrollbar(
-            child: TextContent(
-              text: forum?.message ?? '',
-              onTapLink: (context, link, text) => parseUrl(url: link),
-              onImage: SettingsService.to.showImage
-                  ? ((context, image, element) => image != null
-                      ? TextSpan(
-                          children: [
-                            WidgetSpan(
-                              child: CachedNetworkImage(
-                                imageUrl: image,
-                                cacheKey: hashImage(image, imageHashLength),
-                                cacheManager: xdnmbImageCacheManagerOrNull,
-                                progressIndicatorBuilder:
-                                    loadingThumbImageIndicatorBuilder,
-                                errorWidget: loadingImageErrorBuilder,
+          content: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: AppResponsive.dialogMaxWidth,
+              maxHeight: MediaQuery.sizeOf(context).height * 0.62,
+            ),
+            child: SingleChildScrollViewWithScrollbar(
+              child: TextContent(
+                text: forum?.message ?? '',
+                onTapLink: (context, link, text) => parseUrl(url: link),
+                onImage: SettingsService.to.showImage
+                    ? ((context, image, element) => image != null
+                        ? TextSpan(
+                            children: [
+                              WidgetSpan(
+                                child: CachedNetworkImage(
+                                  imageUrl: image,
+                                  cacheKey: hashImage(image, imageHashLength),
+                                  cacheManager: xdnmbImageCacheManagerOrNull,
+                                  progressIndicatorBuilder:
+                                      loadingThumbImageIndicatorBuilder,
+                                  errorWidget: loadingImageErrorBuilder,
+                                ),
                               ),
-                            ),
-                            const TextSpan(text: '\n'),
-                          ],
-                        )
-                      : const TextSpan())
-                  : null,
+                              const TextSpan(text: '\n'),
+                            ],
+                          )
+                        : const TextSpan())
+                    : null,
+              ),
             ),
           ),
           actions: [
@@ -870,7 +890,11 @@ class ApplyImageDialog extends StatelessWidget {
         actionsPadding:
             const EdgeInsets.only(left: 10.0, right: 10.0, bottom: 10.0),
         actionsAlignment: MainAxisAlignment.spaceBetween,
-        content: onApply != null ? const Text('应用图片？') : const Text('保存图片？'),
+        content: ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: AppResponsive.dialogMaxWidth),
+          child: onApply != null ? const Text('应用图片？') : const Text('保存图片？'),
+        ),
         actions: [
           TextButton(onPressed: onCancel, child: const Text('取消')),
           TextButton(
@@ -978,10 +1002,15 @@ class RewardQRCode extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-        actionsPadding: const EdgeInsets.only(right: 20.0, bottom: 20.0),
+        actionsPadding: const EdgeInsets.only(right: 20.0, bottom: 16.0),
         title: const Text('微信赞赏码'),
-        content:
-            const Image(image: AssetImage('assets/image/reward_qrcode.png')),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320.0, maxHeight: 360.0),
+          child: const Image(
+            image: AssetImage('assets/image/reward_qrcode.png'),
+            fit: BoxFit.contain,
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () async {

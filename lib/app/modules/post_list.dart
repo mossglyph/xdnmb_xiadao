@@ -33,6 +33,7 @@ import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
 import '../widgets/adaptive_shell.dart';
+import '../widgets/composer_panel.dart';
 import '../widgets/drawer.dart';
 import '../widgets/edit_post.dart';
 import '../widgets/feed.dart';
@@ -806,7 +807,7 @@ class _SplitWorkspacePage<T> extends Page<T> {
   int get hashCode => Object.hash(key, tabIndex, hasTopTabBar);
 }
 
-class _SplitWorkspaceBody extends StatelessWidget {
+class _SplitWorkspaceBody extends StatefulWidget {
   final int tabIndex;
   final bool hasTopTabBar;
 
@@ -816,28 +817,178 @@ class _SplitWorkspaceBody extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  State<_SplitWorkspaceBody> createState() => _SplitWorkspaceBodyState();
+}
+
+class _SplitWorkspaceBodyState extends State<_SplitWorkspaceBody> {
+  final InlineThreadComposerController _inlineComposer =
+      InlineThreadComposerController();
+
+  /// 右侧工作区常驻「发表新串」编辑器数据（null 表示未打开）
+  EditPostController? _dockedNewThread;
+  int? _lastDetailKey;
+
+  EditPostBottomSheetController get _sheetController =>
+      BottomSheetController.editPostController;
+
+  @override
+  void initState() {
+    super.initState();
+    _sheetController._registerSplitHost(widget.tabIndex, this);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SplitWorkspaceBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.tabIndex != widget.tabIndex) {
+      _sheetController._unregisterSplitHost(oldWidget.tabIndex, this);
+      _sheetController._registerSplitHost(widget.tabIndex, this);
+    }
+  }
+
+  @override
+  void dispose() {
+    _sheetController._unregisterSplitHost(widget.tabIndex, this);
+    _inlineComposer.dispose();
+    super.dispose();
+  }
+
+  void openDockedNewThread({
+    PostListController? targetListController,
+    EditPostController? initialController,
+  }) {
+    if (!mounted) return;
     final stacks = ControllerStacksService.to;
-    final settings = SettingsService.to;
+    final part = stacks.partitionForSplitView(widget.tabIndex);
+    final source = targetListController ?? part.master?.controller;
 
-    return ListenBuilder(
-      listenable: stacks.getStackNotifier(tabIndex),
-      builder: (context, _) {
-        final part = stacks.partitionForSplitView(tabIndex);
+    if (initialController != null) {
+      setState(() {
+        _dockedNewThread = initialController;
+      });
+      _sheetController._splitHasDockedComposer.value = true;
+      return;
+    }
 
-        // 若该标签页全是串详情（例如“在新标签页打开串”），单面板居中展示
-        if (part.master == null) {
-          final topDetail = part.details.last;
-          return Column(
+    if (source == null || !source.canPost || source.id == null) return;
+    setState(() {
+      _dockedNewThread = EditPostController(
+        postListType: source.postListType,
+        id: source.id!,
+        forumId: source.forumId,
+        poUserHash:
+            source is ThreadTypeController ? source.mainPost?.userHash : null,
+      );
+    });
+    _sheetController._splitHasDockedComposer.value = true;
+  }
+
+  Future<void> closeDockedNewThread({bool checkDraft = true}) async {
+    if (_dockedNewThread == null) return;
+    if (checkDraft && EditPostCallback.bottomSheet != null) {
+      final isPosted = EditPostCallback.bottomSheet!.isPosted();
+      if (!isPosted) {
+        final draft = EditPostCallback.bottomSheet!.toController();
+        if ((draft.hasText || draft.isImagePainted) &&
+            !(await Get.dialog<bool>(_SaveDraftDialog(
+                    controller: draft, canPost: true)) ??
+                false)) {
+          return;
+        }
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _dockedNewThread = null;
+    });
+    _sheetController._splitHasDockedComposer.value = false;
+  }
+
+  bool focusInlineReply({
+    EditPostController? initialController,
+    bool replaceExisting = false,
+    bool openEmoticonPanel = false,
+  }) {
+    if (!_inlineComposer.hasThread) return false;
+    if (_dockedNewThread != null) {
+      setState(() => _dockedNewThread = null);
+      _sheetController._splitHasDockedComposer.value = false;
+    }
+    if (initialController != null) {
+      if (replaceExisting) {
+        _inlineComposer.applyEditPostController(
+          initialController,
+          openEmoticonPanel: openEmoticonPanel,
+        );
+      } else {
+        if (initialController.content?.isNotEmpty ?? false) {
+          _inlineComposer.insertText(initialController.content!);
+        }
+        if (initialController.imageData != null) {
+          _inlineComposer.setImage(
+            bytes: initialController.imageData,
+            path: initialController.imagePath,
+          );
+        }
+        if (openEmoticonPanel) {
+          _inlineComposer.setDockedTab(ComposerPanelTab.emoticons);
+        }
+      }
+    } else if (openEmoticonPanel) {
+      _inlineComposer.setDockedTab(ComposerPanelTab.emoticons);
+    }
+    _inlineComposer.focusComposer();
+    return true;
+  }
+
+  /// 大屏切回小屏前提取当前正在编辑的草稿，便于无缝迁移到移动端底部输入栏
+  EditPostController? captureActiveDraftForCompact() {
+    if (_dockedNewThread != null) {
+      final live = EditPostCallback.bottomSheet?.toController();
+      return live ?? _dockedNewThread;
+    }
+    if (_inlineComposer.hasThread && _inlineComposer.hasDraftContent) {
+      return _inlineComposer.toEditPostController();
+    }
+    return null;
+  }
+
+  /// 按 Esc 时优先收起右侧第 4 栏表情/工具面板或常驻发新串面板
+  bool handleEscape() {
+    if (_dockedNewThread != null) {
+      closeDockedNewThread();
+      return true;
+    }
+    if (_inlineComposer.dockedPanelTab != null) {
+      _inlineComposer.setDockedTab(null);
+      return true;
+    }
+    return false;
+  }
+
+  Widget _buildThreadDetailWithInlineComposer(
+    BuildContext context, {
+    required ControllerData topDetail,
+    required bool canPopDetail,
+    required bool canDockRightPanel,
+    VoidCallback? onCloseDetail,
+  }) {
+    final threadController = topDetail.controller as ThreadTypeController;
+    _inlineComposer.bindThread(threadController);
+
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
             children: [
               PostListAppBar(
                 explicitController: topDetail.controller,
                 isSplitPane: true,
                 useDockedSidebar: true,
-                hasTopTabBar: hasTopTabBar,
-                customOnPop: part.details.length > 1
-                    ? () => postListPop(tabIndex)
-                    : null,
+                hasTopTabBar: widget.hasTopTabBar,
+                customOnPop:
+                    canPopDetail ? () => postListPop(widget.tabIndex) : null,
+                onCloseDetail: onCloseDetail,
               ),
               Expanded(
                 child: PostListScope(
@@ -847,21 +998,189 @@ class _SplitWorkspaceBody extends StatelessWidget {
                   child: _buildBodyWidgetForController(topDetail.controller),
                 ),
               ),
+              InlineThreadComposerBar(
+                controller: _inlineComposer,
+                canDockRightPanel: canDockRightPanel,
+              ),
             ],
+          ),
+        ),
+        if (canDockRightPanel)
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.centerLeft,
+            child: InlineThreadRightPanel(controller: _inlineComposer),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDockedNewThreadPane(
+    BuildContext context, {
+    required EditPostController draft,
+    required int? activeThreadId,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return Material(
+      color: isDark ? theme.cardColor : theme.scaffoldBackgroundColor,
+      child: Column(
+        children: [
+          Container(
+            height: PostListAppBar.height,
+            padding: const EdgeInsets.symmetric(horizontal: 14.0),
+            decoration: BoxDecoration(
+              color: theme.appBarTheme.backgroundColor ?? theme.primaryColor,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.edit_outlined,
+                  size: 19.0,
+                  color: theme.appBarTheme.foregroundColor ??
+                      theme.colorScheme.onPrimary,
+                ),
+                const SizedBox(width: 8.0),
+                Text(
+                  draft.postListType.isForumType ? '发表新串' : '回串',
+                  style: (theme.appBarTheme.titleTextStyle ??
+                          theme.textTheme.titleMedium)
+                      ?.copyWith(
+                    color: theme.appBarTheme.foregroundColor ??
+                        theme.colorScheme.onPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                TextButton.icon(
+                  style: TextButton.styleFrom(
+                    foregroundColor: theme.appBarTheme.foregroundColor ??
+                        theme.colorScheme.onPrimary,
+                  ),
+                  onPressed: () => closeDockedNewThread(),
+                  icon: const Icon(Icons.close, size: 18.0),
+                  label: Text(
+                    activeThreadId != null
+                        ? '返回 ${activeThreadId.toPostNumber()}'
+                        : '关闭',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Material(
+              color: theme.cardColor,
+              child: EditPost.fromController(
+                key: ValueKey<Object>(draft),
+                controller: draft,
+                layoutMode: EditPostLayoutMode.dockedPane,
+                onSubmitted: () => closeDockedNewThread(checkDraft: false),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final stacks = ControllerStacksService.to;
+    final settings = SettingsService.to;
+    final windowWidth = MediaQuery.sizeOf(context).width;
+    final canDockRightPanel = AppResponsive.canDockRightPanel(windowWidth);
+
+    return ListenBuilder(
+      listenable: stacks.getStackNotifier(widget.tabIndex),
+      builder: (context, _) {
+        final part = stacks.partitionForSplitView(widget.tabIndex);
+
+        // 若该标签页全是串详情（例如“在新标签页打开串”），单面板 + Telegram 行内回复条与右侧栏
+        if (part.master == null) {
+          final topDetail = part.details.last;
+          return _buildThreadDetailWithInlineComposer(
+            context,
+            topDetail: topDetail,
+            canPopDetail: part.details.length > 1,
+            canDockRightPanel: canDockRightPanel,
           );
         }
 
         final master = part.master!;
         final topDetail = part.details.isNotEmpty ? part.details.last : null;
 
+        if (topDetail == null) {
+          _inlineComposer.unbindThread();
+        } else if (topDetail.key != _lastDetailKey) {
+          // 用户从左侧列表新点了别的串：若当前正在发新串且未输入内容则自动切回阅读该串
+          if (_dockedNewThread != null &&
+              !(EditPostCallback.bottomSheet?.toController().hasText ?? false)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                setState(() => _dockedNewThread = null);
+                _sheetController._splitHasDockedComposer.value = false;
+              }
+            });
+          }
+        }
+        _lastDetailKey = topDetail?.key;
+
         return LayoutBuilder(
           builder: (context, constraints) {
             final totalWidth = constraints.maxWidth;
             return Obx(() {
               final ratio = settings.splitPaneRatioRx;
+              // 展开第 4 栏表情面板时适当收紧最小预留，保证大屏舒适比例
+              final minRightWidth = canDockRightPanel ? 420.0 : 320.0;
               final masterWidth = (totalWidth * ratio)
-                  .clamp(280.0, max(280.0, totalWidth - 320.0))
+                  .clamp(280.0, max(280.0, totalWidth - minRightWidth))
                   .toDouble();
+
+              final Widget rightPane;
+              if (_dockedNewThread != null) {
+                rightPane = Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (topDetail != null)
+                      Offstage(
+                        offstage: true,
+                        child: _buildThreadDetailWithInlineComposer(
+                          context,
+                          topDetail: topDetail,
+                          canPopDetail: part.details.length > 1,
+                          canDockRightPanel: false,
+                          onCloseDetail: () =>
+                              stacks.closeDetailThreads(widget.tabIndex),
+                        ),
+                      ),
+                    _buildDockedNewThreadPane(
+                      context,
+                      draft: _dockedNewThread!,
+                      activeThreadId: topDetail?.controller.id,
+                    ),
+                  ],
+                );
+              } else if (topDetail != null) {
+                rightPane = _buildThreadDetailWithInlineComposer(
+                  context,
+                  topDetail: topDetail,
+                  canPopDetail: part.details.length > 1,
+                  canDockRightPanel: canDockRightPanel,
+                  onCloseDetail: () =>
+                      stacks.closeDetailThreads(widget.tabIndex),
+                );
+              } else {
+                rightPane = EmptyDetailPane(
+                  onComposeNewThread: master.controller.canPost
+                      ? () => openDockedNewThread(
+                            targetListController: master.controller,
+                          )
+                      : null,
+                );
+              }
 
               return Row(
                 children: [
@@ -873,9 +1192,10 @@ class _SplitWorkspaceBody extends StatelessWidget {
                           explicitController: master.controller,
                           isSplitPane: true,
                           useDockedSidebar: true,
-                          hasTopTabBar: hasTopTabBar,
+                          hasTopTabBar: widget.hasTopTabBar,
                           customOnPop: part.masterIndex > 0
-                              ? () => stacks.popMasterController(tabIndex)
+                              ? () =>
+                                  stacks.popMasterController(widget.tabIndex)
                               : null,
                         ),
                         Expanded(
@@ -883,42 +1203,15 @@ class _SplitWorkspaceBody extends StatelessWidget {
                             key: ValueKey<int>(master.key),
                             controller: master.controller,
                             isMasterPane: true,
-                            child:
-                                _buildBodyWidgetForController(master.controller),
+                            child: _buildBodyWidgetForController(
+                                master.controller),
                           ),
                         ),
                       ],
                     ),
                   ),
                   SplitPaneDivider(totalWidth: totalWidth),
-                  Expanded(
-                    child: topDetail != null
-                        ? Column(
-                            children: [
-                              PostListAppBar(
-                                explicitController: topDetail.controller,
-                                isSplitPane: true,
-                                useDockedSidebar: true,
-                                hasTopTabBar: hasTopTabBar,
-                                customOnPop: part.details.length > 1
-                                    ? () => postListPop(tabIndex)
-                                    : null,
-                                onCloseDetail: () =>
-                                    stacks.closeDetailThreads(tabIndex),
-                              ),
-                              Expanded(
-                                child: PostListScope(
-                                  key: ValueKey<int>(topDetail.key),
-                                  controller: topDetail.controller,
-                                  isDetailPane: true,
-                                  child: _buildBodyWidgetForController(
-                                      topDetail.controller),
-                                ),
-                              ),
-                            ],
-                          )
-                        : const EmptyDetailPane(),
-                  ),
+                  Expanded(child: rightPane),
                 ],
               );
             });
@@ -1072,9 +1365,15 @@ class _SaveDraftDialog extends StatelessWidget {
         actionsPadding:
             const EdgeInsets.only(left: 10.0, right: 10.0, bottom: 10.0),
         actionsAlignment: MainAxisAlignment.spaceBetween,
-        content: (controller.hasText && controller.isImagePainted)
-            ? const Text('保存草稿或图片？')
-            : (controller.hasText ? const Text('保存草稿？') : const Text('保存图片？')),
+        content: ConstrainedBox(
+          constraints:
+              const BoxConstraints(maxWidth: AppResponsive.dialogMaxWidth),
+          child: (controller.hasText && controller.isImagePainted)
+              ? const Text('保存草稿或图片？')
+              : (controller.hasText
+                  ? const Text('保存草稿？')
+                  : const Text('保存图片？')),
+        ),
         actions: [
           if (canPost)
             TextButton(
@@ -1118,16 +1417,14 @@ class _EditPostBottomSheet extends StatelessWidget {
 
   final PostListController? targetListController;
 
-  final double height;
-
   const _EditPostBottomSheet({
     this.controller,
     this.targetListController,
-    required this.height,
   });
 
   @override
   Widget build(BuildContext context) {
+    final height = (MediaQuery.sizeOf(context).height * 0.4).clamp(240.0, 420.0);
     if (controller != null) {
       return SingleChildScrollViewWithScrollbar(
         child: EditPost.fromController(
@@ -1164,39 +1461,38 @@ class _WideEditPostDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final dialogHeight = (media.size.height * 0.68).clamp(360.0, 620.0);
+    final useDualPane = AppResponsive.canUseDualPaneComposer(media.size.width);
+    final dialogWidth = useDualPane
+        ? min(AppResponsive.wideComposerDualPaneMaxWidth, media.size.width - 48.0)
+        : min(AppResponsive.composerDialogMaxWidth, media.size.width - 48.0);
+    final dialogHeight = (media.size.height * 0.74).clamp(420.0, 680.0);
     final listController = targetListController ?? PostListController.get();
 
     final Widget editor = controller != null
         ? EditPost.fromController(
             controller: controller!,
-            height: dialogHeight,
+            layoutMode: EditPostLayoutMode.wideDialog,
+            onClose: () => Get.back(),
           )
         : EditPost(
             postList: PostList.fromController(listController),
-            height: dialogHeight,
+            layoutMode: EditPostLayoutMode.wideDialog,
             forumId: listController.forumId,
             poUserHash: listController is ThreadTypeController
                 ? listController.mainPost?.userHash
                 : null,
+            onClose: () => Get.back(),
           );
 
     return Dialog(
       insetPadding:
           const EdgeInsets.symmetric(horizontal: 24.0, vertical: 24.0),
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12.0)),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: AppResponsive.composerDialogMaxWidth,
-          maxHeight: dialogHeight + 16.0,
-        ),
-        child: SingleChildScrollViewWithScrollbar(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4.0),
-            child: editor,
-          ),
-        ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.0)),
+      child: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
+        child: editor,
       ),
     );
   }
@@ -1236,14 +1532,138 @@ typedef _ShowEditPostBottomSheetCallback = void Function(
 
 class EditPostBottomSheetController extends BottomSheetController {
   _ShowEditPostBottomSheetCallback? _showEditPost;
+  VoidCallback? _closeBottomSheetSilently;
+
+  final Map<int, _SplitWorkspaceBodyState> _splitHosts = {};
+  final RxBool _splitHasDockedComposer = false.obs;
+
+  /// 小屏切大屏时待接管的草稿（若 SplitView 尚未完成首帧挂载，挂载后立刻接管）
+  EditPostController? _pendingWideDraft;
+  bool _pendingWideOpenEmoticon = false;
 
   EditPostBottomSheetController();
 
-  void showEditPost([EditPostController? controller]) =>
-      _showEditPost?.call(controller);
+  bool get hasSplitDockedComposerRx => _splitHasDockedComposer.value;
 
-  void showForPostList(PostListController targetListController) =>
-      _showEditPost?.call(null, targetListController);
+  void _registerSplitHost(int tabIndex, _SplitWorkspaceBodyState state) {
+    _splitHosts[tabIndex] = state;
+    final pending = _pendingWideDraft;
+    if (pending != null && tabIndex == ControllerStacksService.to.index) {
+      final openEmoticon = _pendingWideOpenEmoticon;
+      _pendingWideDraft = null;
+      _pendingWideOpenEmoticon = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _applyDraftToSplitHost(state, pending, openEmoticon: openEmoticon);
+      });
+    }
+  }
+
+  void _applyDraftToSplitHost(
+    _SplitWorkspaceBodyState host,
+    EditPostController draft, {
+    required bool openEmoticon,
+  }) {
+    if (draft.postListType.isThreadType) {
+      if (!host.focusInlineReply(
+        initialController: draft,
+        replaceExisting: true,
+        openEmoticonPanel: openEmoticon,
+      )) {
+        host.openDockedNewThread(initialController: draft);
+      }
+    } else {
+      host.openDockedNewThread(initialController: draft);
+    }
+  }
+
+  void _unregisterSplitHost(int tabIndex, _SplitWorkspaceBodyState state) {
+    if (_splitHosts[tabIndex] == state) {
+      _splitHosts.remove(tabIndex);
+      if (_splitHosts.isEmpty) {
+        _splitHasDockedComposer.value = false;
+      }
+    }
+  }
+
+  _SplitWorkspaceBodyState? get _activeSplitHost {
+    final stacks = ControllerStacksService.to;
+    if (!stacks.isSplitViewActive.value) return null;
+    return _splitHosts[stacks.index];
+  }
+
+  bool handleSplitEscape() => _activeSplitHost?.handleEscape() ?? false;
+
+  /// 小屏 → 大屏：无缝关闭底部移动端输入抽屉，将草稿与表情展开态迁移到大屏布局
+  void migrateBottomSheetToWide({required bool isSplitMode}) {
+    if (!isBottomSheetShownRx) return;
+    final draft = EditPostCallback.bottomSheet?.toController();
+    final wasEmoticonOpen =
+        EditPostCallback.bottomSheet?.isEmoticonOpen() ?? false;
+    _closeBottomSheetSilently?.call();
+
+    if (draft == null) return;
+    if (isSplitMode) {
+      final host = _splitHosts[ControllerStacksService.to.index];
+      if (host != null) {
+        _applyDraftToSplitHost(host, draft, openEmoticon: wasEmoticonOpen);
+      } else {
+        _pendingWideDraft = draft;
+        _pendingWideOpenEmoticon = wasEmoticonOpen;
+      }
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _showEditPost?.call(draft);
+      });
+    }
+  }
+
+  /// 大屏 → 小屏：若大屏右侧有正在编辑的新串或已输入内容的行内回复，无缝迁移到小屏底部抽屉
+  void migrateWideToCompact() {
+    final host = _splitHosts[ControllerStacksService.to.index];
+    final draft = host?.captureActiveDraftForCompact();
+    if (draft == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!isBottomSheetShownRx && !(_isWideDialogOpen.value)) {
+        _showEditPost?.call(draft);
+      }
+    });
+  }
+
+  void showEditPost([EditPostController? controller]) {
+    final host = _activeSplitHost;
+    if (host != null) {
+      if (controller != null && controller.postListType.isThreadType) {
+        if (host.focusInlineReply(initialController: controller)) {
+          return;
+        }
+      } else if (controller != null && controller.postListType.isForumType) {
+        host.openDockedNewThread(initialController: controller);
+        return;
+      } else if (controller == null) {
+        if (host.focusInlineReply()) {
+          return;
+        }
+        host.openDockedNewThread();
+        return;
+      }
+    }
+    _showEditPost?.call(controller);
+  }
+
+  void showForPostList(PostListController targetListController) {
+    final host = _activeSplitHost;
+    if (host != null) {
+      if (targetListController.isThreadType) {
+        if (host.focusInlineReply()) {
+          return;
+        }
+      } else if (targetListController.isForumType) {
+        host.openDockedNewThread(targetListController: targetListController);
+        return;
+      }
+    }
+    _showEditPost?.call(null, targetListController);
+  }
 }
 
 class _PostListFloatingButton extends StatefulWidget {
@@ -1265,6 +1685,17 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
   static bool get _hasBottomSheet => _editPostController.isBottomSheetShownRx;
 
   static EditPostCallback? get _editPost => EditPostCallback.bottomSheet;
+
+  final Set<PersistentBottomSheetController> _silentlyClosedSheets =
+      <PersistentBottomSheetController>{};
+
+  void _closeBottomSheetSilently() {
+    final controller = _editPostController._bottomSheetController.value;
+    if (controller == null) return;
+    _silentlyClosedSheets.add(controller);
+    _editPostController._controller = null;
+    controller.close();
+  }
 
   Future<void> _openWideComposerDialog([
     EditPostController? controller,
@@ -1316,7 +1747,7 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
     }
 
     if (!_hasBottomSheet) {
-      _editPostController._controller = showBottomSheet(
+      final sheetController = showBottomSheet(
         context: context,
         shape: Border(
             top: BorderSide(
@@ -1326,12 +1757,19 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
         builder: (context) => _EditPostBottomSheet(
           controller: controller,
           targetListController: targetListController,
-          height: widget.bottomSheetHeight,
         ),
       );
+      _editPostController._controller = sheetController;
 
-      _editPostController.closed?.then((value) async {
-        _editPostController._controller = null;
+      sheetController.closed.then((value) async {
+        if (identical(
+            _editPostController._bottomSheetController.value, sheetController)) {
+          _editPostController._controller = null;
+        }
+
+        if (_silentlyClosedSheets.remove(sheetController)) {
+          return;
+        }
 
         if (_editPost != null) {
           final isPosted = _editPost!.isPosted();
@@ -1376,12 +1814,14 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
     super.initState();
 
     _editPostController._showEditPost = _toggleEditPostBottomSheet;
+    _editPostController._closeBottomSheetSilently = _closeBottomSheetSilently;
     ControllerStacksService.to.notifier.addListener(_refreshBottomSheet);
   }
 
   @override
   void dispose() {
     _editPostController._showEditPost = null;
+    _editPostController._closeBottomSheetSilently = null;
     ControllerStacksService.to.notifier.removeListener(_refreshBottomSheet);
 
     super.dispose();
@@ -1398,7 +1838,18 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
         settings.floatingButtonSettingListenable,
       ]),
       builder: (context, child) => Obx(() {
+        final stacks = ControllerStacksService.to;
         final activeController = PostListController.get();
+        final isSplitActive = stacks.isSplitViewActive.value;
+        final hasSplitDocked = _editPostController.hasSplitDockedComposerRx;
+        final hasSplitDetailThread =
+            isSplitActive && stacks.activeDetailThreadId() != null;
+
+        // 主从分栏下右侧已显示串详情（含 Telegram 行内回复条）或常驻发新串面板时隐藏 FAB，避免遮挡发送按钮与右侧表情栏
+        if (isSplitActive && (hasSplitDetailThread || hasSplitDocked)) {
+          return const SizedBox.shrink();
+        }
+
         final Widget floatingButton = FloatingActionButton(
           heroTag: null,
           tooltip: _hasBottomSheet
@@ -1407,6 +1858,8 @@ class _PostListFloatingButtonState extends State<_PostListFloatingButton> {
           onPressed: () {
             if (data.isKeyboardVisible && _hasBottomSheet) {
               FocusManager.instance.primaryFocus?.unfocus();
+            } else if (isSplitActive) {
+              _editPostController.showForPostList(activeController);
             } else {
               _toggleEditPostBottomSheet();
             }
@@ -1465,6 +1918,8 @@ class _PostListViewState extends State<PostListView>
       BottomSheetController.editPostController;
 
   ShowCaseWidgetState? _showCaseState;
+
+  bool? _lastIsWideViewport;
 
   void _startShowCase(List<GlobalKey> guides) {
     if (mounted && guides.isNotEmpty) {
@@ -1613,6 +2068,9 @@ class _PostListViewState extends State<PostListView>
                 FocusManager.instance.primaryFocus?.unfocus();
                 return;
               }
+              if (_editPostBSController.handleSplitEscape()) {
+                return;
+              }
               if (postListkey()?.currentState?.canPop() ?? false) {
                 postListBack();
               } else if (stacks.controllersCount() > 1) {
@@ -1654,6 +2112,27 @@ class _PostListViewState extends State<PostListView>
                   final bool canSplit =
                       AppResponsive.canUseSplitView(width) && layoutMode == 0;
                   final bool showTopTabBar = useDockedSidebar && showWideTabs;
+                  final bool isWideViewport = AppResponsive.canUseSplitView(width);
+
+                  if (_lastIsWideViewport != null &&
+                      _lastIsWideViewport != isWideViewport) {
+                    if (isWideViewport) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          _editPostBSController.migrateBottomSheetToWide(
+                            isSplitMode: canSplit,
+                          );
+                        }
+                      });
+                    } else {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          _editPostBSController.migrateWideToCompact();
+                        }
+                      });
+                    }
+                  }
+                  _lastIsWideViewport = isWideViewport;
 
                   if (stacks.isSplitViewActive.value != canSplit) {
                     if (_isInitial) {

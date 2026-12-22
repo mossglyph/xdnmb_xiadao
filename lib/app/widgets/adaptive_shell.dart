@@ -12,6 +12,7 @@ import '../utils/extensions.dart';
 import '../utils/navigation.dart';
 import '../utils/theme.dart';
 import 'buttons.dart';
+import 'dialog.dart';
 import 'feed.dart';
 import 'forum.dart';
 import 'forum_list.dart';
@@ -598,41 +599,82 @@ class _SplitPaneDividerState extends State<SplitPaneDivider> {
   }
 }
 
-/// 主从分栏右侧尚未打开串时的引导占位视图
+/// 主从分栏右侧尚未打开串时的引导占位视图（Telegram 风格极简提示 + 快捷入口）
 class EmptyDetailPane extends StatelessWidget {
-  const EmptyDetailPane({super.key});
+  final VoidCallback? onComposeNewThread;
+
+  const EmptyDetailPane({super.key, this.onComposeNewThread});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final hintColor = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.6);
+    final isDark = theme.brightness == Brightness.dark;
+    final hintColor = theme.textTheme.bodyMedium?.color?.withValues(alpha: 0.65);
+    final pillBg = isDark
+        ? Colors.white.withValues(alpha: 0.06)
+        : Colors.black.withValues(alpha: 0.045);
 
     return Material(
-      color: Get.isDarkMode ? theme.cardColor : theme.scaffoldBackgroundColor,
+      color: isDark ? theme.cardColor : theme.scaffoldBackgroundColor,
       child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.forum_outlined,
-                size: 56.0,
-                color: AppTheme.headerColor.withValues(alpha: 0.55),
-              ),
-              const SizedBox(height: 12.0),
-              Text(
-                '从左侧列表选择任意串开始并排阅读',
-                style: theme.textTheme.titleMedium?.copyWith(color: hintColor),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8.0),
-              Text(
-                '拖拽中间分隔线可调整分栏宽度 · 点击顶栏右侧图标可切换「多列瀑布流」模式',
-                style: theme.textTheme.bodySmall?.copyWith(color: hintColor),
-                textAlign: TextAlign.center,
-              ),
-            ],
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420.0),
+          child: Padding(
+            padding: const EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.forum_outlined,
+                  size: 52.0,
+                  color: AppTheme.headerColor.withValues(alpha: 0.55),
+                ),
+                const SizedBox(height: 14.0),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16.0,
+                    vertical: 8.0,
+                  ),
+                  decoration: BoxDecoration(
+                    color: pillBg,
+                    borderRadius: BorderRadius.circular(20.0),
+                  ),
+                  child: Text(
+                    '从左侧列表选择任意串开始并排阅读',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: hintColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(height: 18.0),
+                Wrap(
+                  spacing: 10.0,
+                  runSpacing: 10.0,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    if (onComposeNewThread != null)
+                      ElevatedButton.icon(
+                        onPressed: onComposeNewThread,
+                        icon: const Icon(Icons.edit_outlined, size: 17.0),
+                        label: const Text('在此版块发新串'),
+                      ),
+                    OutlinedButton.icon(
+                      onPressed: () => showNoticeDialog(isAutoUpdate: true),
+                      icon: const Icon(Icons.campaign_outlined, size: 17.0),
+                      label: const Text('查看岛内公告'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14.0),
+                Text(
+                  '拖拽中间分隔线可调节分栏宽度 · 打开串后底部即可直接快捷回复并在右侧展开表情栏',
+                  style: theme.textTheme.bodySmall?.copyWith(color: hintColor),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
           ),
         ),
       ),

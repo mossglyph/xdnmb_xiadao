@@ -22,6 +22,8 @@ class PersistentDataService extends GetxService {
 
   static const int _maxRecentTags = 5;
 
+  static const int _maxRecentEmoticons = 24;
+
   static late final bool isFirstLaunched;
 
   static bool isNavigatorReady = false;
@@ -101,7 +103,37 @@ class PersistentDataService extends GetxService {
 
   List<int> get recentTags => _recentTags;
 
+  /// 最近使用的颜文字/字符画内容列表（最新在前）
+  List<String> get recentEmoticons {
+    final raw = _dataBox.get(PersistentData.recentEmoticons);
+    if (raw is List) {
+      return raw.whereType<String>().toList(growable: false);
+    }
+    return const <String>[];
+  }
+
+  set recentEmoticons(List<String> values) =>
+      _dataBox.put(PersistentData.recentEmoticons, values);
+
+  /// 上次选中的颜文字分类下标
+  int get lastEmoticonCategory =>
+      (_dataBox.get(PersistentData.lastEmoticonCategory, defaultValue: 1)
+          as int);
+
+  set lastEmoticonCategory(int index) =>
+      _dataBox.put(PersistentData.lastEmoticonCategory, index);
+
+  /// 宽屏发串界面右侧表情/工具常驻面板是否默认展开
+  bool get wideComposerSidePanelOpen =>
+      _dataBox.get(PersistentData.wideComposerSidePanelOpen, defaultValue: true)
+          as bool;
+
+  set wideComposerSidePanelOpen(bool open) =>
+      _dataBox.put(PersistentData.wideComposerSidePanelOpen, open);
+
   late final ValueListenable<Box> noticeDateListenable;
+
+  late final ValueListenable<Box> recentEmoticonsListenable;
 
   StreamSubscription<bool>? _keyboardSubscription;
 
@@ -191,6 +223,21 @@ class PersistentDataService extends GetxService {
     }
   }
 
+  void addRecentEmoticon(String text) {
+    if (text.isEmpty) return;
+    final list = recentEmoticons.toList()
+      ..removeWhere((e) => e == text)
+      ..insert(0, text);
+    if (list.length > _maxRecentEmoticons) {
+      list.removeRange(_maxRecentEmoticons, list.length);
+    }
+    recentEmoticons = list;
+  }
+
+  void clearRecentEmoticons() {
+    recentEmoticons = const <String>[];
+  }
+
   // TODO: 可以移除 flutter_keyboard_visibility？
   @override
   void onInit() async {
@@ -204,6 +251,8 @@ class PersistentDataService extends GetxService {
 
     noticeDateListenable =
         _dataBox.listenable(keys: [PersistentData.noticeDate]);
+    recentEmoticonsListenable =
+        _dataBox.listenable(keys: [PersistentData.recentEmoticons]);
 
     if (GetPlatform.isMobile) {
       bottomHeight.value = _bottomHeight;

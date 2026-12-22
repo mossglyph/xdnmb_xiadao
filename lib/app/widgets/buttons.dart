@@ -7,8 +7,10 @@ import '../routes/routes.dart';
 import '../utils/icons.dart';
 import '../utils/navigation.dart';
 import '../utils/regex.dart';
+import '../utils/responsive.dart';
 import '../utils/toast.dart';
 import '../utils/url.dart';
+import 'anchored_popover.dart';
 import 'dialog.dart';
 import 'feed.dart';
 import 'history.dart';
@@ -289,10 +291,23 @@ class SearchButton extends StatelessWidget {
       this.onTapPrelude,
       this.afterSearch});
 
-  Future<void> _onTap() async {
+  Future<void> _onTap(BuildContext context) async {
     onTapPrelude?.call();
 
-    final result = await Get.dialog<bool>(_SearchDialog());
+    final bool? result;
+    if (AppResponsive.isWide(context)) {
+      result = await showAnchoredPopover<bool>(
+        anchorContext: context,
+        width: 340.0,
+        maxHeight: 280.0,
+        placement: PopoverPlacement.below,
+        builder: (popoverContext) => _SearchPopoverContent(
+          onClose: (v) => Navigator.of(popoverContext).pop(v),
+        ),
+      );
+    } else {
+      result = await Get.dialog<bool>(_SearchDialog());
+    }
     if (result ?? false) {
       afterSearch?.call();
     }
@@ -301,9 +316,155 @@ class SearchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
       padding: iconPadding,
-      onPressed: _onTap,
+      onPressed: () => _onTap(context),
       tooltip: '查询',
       icon: Icon(Icons.search, color: iconColor));
+}
+
+class _SearchPopoverContent extends StatefulWidget {
+  final ValueSetter<bool> onClose;
+
+  const _SearchPopoverContent({required this.onClose});
+
+  @override
+  State<_SearchPopoverContent> createState() => _SearchPopoverContentState();
+}
+
+class _SearchPopoverContentState extends State<_SearchPopoverContent> {
+  static const int _postIdIndex = 1;
+  static const int _tagIndex = 2;
+
+  final GlobalKey<FormFieldState<String>> _formKey =
+      GlobalKey<FormFieldState<String>>();
+  int _index = _postIdIndex;
+  String _content = '';
+  double _fieldWidth = 220.0;
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    _formKey.currentState!.save();
+
+    if (_index == _postIdIndex) {
+      final postId = Regex.getPostId(_content);
+      if (postId != null) {
+        widget.onClose(true);
+        postListDialog(Center(child: ReferenceCard(postId: postId)));
+      } else {
+        showToast('请输入串号');
+      }
+    } else if (_index == _tagIndex) {
+      final tag = TagService.to.getTagDataFromName(_content);
+      if (tag != null) {
+        widget.onClose(true);
+        AppRoutes.toTaggedPostList(tagId: tag.id);
+      } else {
+        showToast('标签 $_content 不存在');
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tagService = TagService.to;
+    final allTagNames =
+        tagService.allTagsData.map((tag) => tag.name.toLowerCase()).toList();
+
+    return Padding(
+      padding: const EdgeInsets.all(14.0),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Text(
+                '快捷查询',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              SegmentedButton<int>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                segments: const [
+                  ButtonSegment(value: _postIdIndex, label: Text('串号')),
+                  ButtonSegment(value: _tagIndex, label: Text('标签')),
+                ],
+                selected: {_index},
+                onSelectionChanged: (s) => setState(() {
+                  _index = s.first;
+                  _content = '';
+                }),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10.0),
+          Autocomplete<String>(
+            key: ValueKey<int>(_index),
+            optionsBuilder: (textEditingValue) {
+              if (_index == _tagIndex) {
+                if (textEditingValue.text.isNotEmpty) {
+                  final q = textEditingValue.text.toLowerCase();
+                  return allTagNames.where((name) => name.contains(q));
+                }
+                return allTagNames;
+              }
+              return const Iterable<String>.empty();
+            },
+            fieldViewBuilder: (context, textEditingController, focusNode,
+                    onFieldSubmitted) =>
+                ChildSizeNotifier(
+              builder: (context, size, child) {
+                _fieldWidth = size.width;
+                return child!;
+              },
+              child: TextFormField(
+                key: _formKey,
+                controller: textEditingController,
+                focusNode: focusNode,
+                autofocus: true,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: _index == _postIdIndex
+                      ? '输入串号或 >>No.xxx'
+                      : '输入或选择标签名称',
+                ),
+                onChanged: (v) => _content = v,
+                onSaved: (v) => _content = v ?? '',
+                onFieldSubmitted: (_) => _submit(),
+                validator: (value) => (value == null || value.isEmpty)
+                    ? '请输入查询内容'
+                    : (_index == _postIdIndex
+                        ? (Regex.getPostId(value) == null
+                            ? '请输入串号或串号引用'
+                            : null)
+                        : (!tagService.tagNameExists(value) ? '标签不存在' : null)),
+              ),
+            ),
+            optionsViewBuilder: (context, onSelected, options) =>
+                _AutocompleteOptions(
+              maxWidth: _fieldWidth,
+              options: options.toList(),
+              onSelected: (v) {
+                _content = v;
+                onSelected(v);
+              },
+            ),
+          ),
+          const SizedBox(height: 12.0),
+          ElevatedButton(
+            onPressed: _submit,
+            child: const Text('查询'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class SettingsButton extends StatelessWidget {
@@ -476,8 +637,52 @@ class SponsorButton extends StatelessWidget {
   const SponsorButton(
       {super.key, this.iconColor, this.iconPadding, this.onTapPrelude});
 
-  void _onTap() {
+  void _onTap(BuildContext context) {
     onTapPrelude?.call();
+
+    if (AppResponsive.isWide(context)) {
+      showAnchoredPopover<void>(
+        anchorContext: context,
+        width: 268.0,
+        maxHeight: 220.0,
+        placement: PopoverPlacement.above,
+        builder: (popoverContext) => Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.qr_code_2, size: 20.0),
+              title: const Text('赞助客户端作者（微信赞赏码）'),
+              onTap: () {
+                Navigator.of(popoverContext).pop();
+                Get.dialog(const RewardQRCode());
+              },
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.favorite_outline, size: 20.0),
+              title: const Text('赞助客户端作者（爱发电）'),
+              onTap: () {
+                Navigator.of(popoverContext).pop();
+                launchURL(Urls.authorSponsor);
+              },
+            ),
+            ListTile(
+              dense: true,
+              leading: const Icon(Icons.public, size: 20.0),
+              // autocorrect: false
+              title: const Text('赞助X岛揭示版官方'),
+              // autocorrect: true
+              onTap: () {
+                Navigator.of(popoverContext).pop();
+                launchURL(Urls.xdnmbSponsor);
+              },
+            ),
+          ],
+        ),
+      );
+      return;
+    }
 
     Get.dialog(const _SponsorDialog());
   }
@@ -485,7 +690,7 @@ class SponsorButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
       padding: iconPadding,
-      onPressed: _onTap,
+      onPressed: () => _onTap(context),
       tooltip: '赞助',
       icon: Icon(AppIcons.heart, color: iconColor, size: 18.0));
 }

@@ -11,6 +11,7 @@ import '../routes/routes.dart';
 import '../utils/navigation.dart';
 import '../utils/text.dart';
 import '../utils/toast.dart';
+import 'anchored_popover.dart';
 import 'forum.dart';
 import 'forum_name.dart';
 import 'guide.dart';
@@ -249,9 +250,45 @@ class ForumList extends StatelessWidget {
                   Get.dialog(_GroupDialog(group: group));
                 }
 
+                void openGroupContextMenu(Offset pos) {
+                  final client = XdnmbClientService.to;
+                  showCursorContextMenu(
+                    context: context,
+                    globalPosition: pos,
+                    header: htmlToPlainText(context, group.name),
+                    items: [
+                      CursorContextMenuItem(
+                        icon: group.isExpanded
+                            ? Icons.unfold_less
+                            : Icons.unfold_more,
+                        label: group.isExpanded ? '收起此分组' : '展开此分组',
+                        onTap: () => forums.toggleGroupExpanded(group.id),
+                      ),
+                      CursorContextMenuItem(
+                        icon: Icons.expand,
+                        label: '展开全部分组',
+                        onTap: () => forums.setAllGroupsExpanded(true),
+                      ),
+                      CursorContextMenuItem(
+                        icon: Icons.compress,
+                        label: '收起全部分组',
+                        onTap: () => forums.setAllGroupsExpanded(false),
+                      ),
+                      if (client.isReady.value)
+                        CursorContextMenuItem(
+                          icon: Icons.swap_vert,
+                          label: '版块管理',
+                          dividerBefore: true,
+                          onTap: AppRoutes.toReorderForums,
+                        ),
+                    ],
+                  );
+                }
+
                 final Widget headerWidget = GestureDetector(
                   key: ValueKey<String>('forumGroup_${group.id}'),
-                  onSecondaryTap: openGroupMenu,
+                  onSecondaryTapUp: (details) =>
+                      openGroupContextMenu(details.globalPosition),
                   child: Material(
                     color: isCollapsedActive
                         ? theme.focusColor
@@ -306,13 +343,71 @@ class ForumList extends StatelessWidget {
                   }
                 }
 
+                void openForumContextMenu(Offset pos) {
+                  final client = XdnmbClientService.to;
+                  final forumName =
+                      htmlToPlainText(context, forum.forumDisplayName);
+                  showCursorContextMenu(
+                    context: context,
+                    globalPosition: pos,
+                    header: forumName,
+                    items: [
+                      CursorContextMenuItem(
+                        icon: Icons.tab_outlined,
+                        label: '在新标签页打开',
+                        onTap: () {
+                          openNewTab(
+                              ForumTypeController.fromForumData(forum: forum));
+                          showToast('已在新标签页打开 $forumName');
+                          onTapEnd();
+                        },
+                      ),
+                      CursorContextMenuItem(
+                        icon: Icons.open_in_new,
+                        label: '在新标签页后台打开',
+                        onTap: () {
+                          openNewTabBackground(
+                              ForumTypeController.fromForumData(forum: forum));
+                          showToast('已在新标签页后台打开 $forumName');
+                        },
+                      ),
+                      if (client.isReady.value)
+                        CursorContextMenuItem(
+                          icon: Icons.edit_outlined,
+                          label: '修改版块名称',
+                          dividerBefore: true,
+                          onTap: () => Get.dialog<bool>(
+                            EditForumName(forum: forum),
+                          ),
+                        ),
+                      if (client.isReady.value)
+                        CursorContextMenuItem(
+                          icon: Icons.visibility_off_outlined,
+                          label: '隐藏此版块',
+                          onTap: () async {
+                            await ForumListService.to.hideForum(forum);
+                            showToast('隐藏版块 $forumName');
+                          },
+                        ),
+                      if (client.isReady.value)
+                        CursorContextMenuItem(
+                          icon: Icons.swap_vert,
+                          label: '版块管理',
+                          dividerBefore: true,
+                          onTap: AppRoutes.toReorderForums,
+                        ),
+                    ],
+                  );
+                }
+
                 final isSelected = controller.isForumType &&
                     forumId == forum.id &&
                     isTimeline == forum.isTimeline;
 
                 final Widget forumWidget = GestureDetector(
                   key: ValueKey<PostList>(PostList.fromForumData(forum)),
-                  onSecondaryTap: openForumMenu,
+                  onSecondaryTapUp: (details) =>
+                      openForumContextMenu(details.globalPosition),
                   child: ListTile(
                     contentPadding:
                         const EdgeInsets.only(left: 24.0, right: 16.0),
