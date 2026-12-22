@@ -15,8 +15,11 @@ import 'package:nmbxd/app/data/models/reply.dart';
 import 'package:nmbxd/app/data/models/tagged_post.dart';
 import 'package:nmbxd/app/data/services/forum.dart';
 import 'package:nmbxd/app/data/services/settings.dart';
+import 'package:nmbxd/app/data/services/stack.dart';
 import 'package:nmbxd/app/modules/edit_post.dart';
 import 'package:nmbxd/app/modules/image.dart';
+import 'package:nmbxd/app/utils/desktop_interaction.dart';
+import 'package:nmbxd/app/utils/desktop_io.dart';
 import 'package:nmbxd/app/utils/extensions.dart';
 import 'package:nmbxd/app/utils/http_client.dart';
 import 'package:nmbxd/app/utils/responsive.dart';
@@ -24,8 +27,11 @@ import 'package:nmbxd/app/utils/theme.dart';
 import 'package:nmbxd/app/widgets/anchored_popover.dart';
 import 'package:nmbxd/app/widgets/bilistview.dart';
 import 'package:nmbxd/app/widgets/composer_panel.dart';
+import 'package:nmbxd/app/widgets/desktop_interactions.dart';
 import 'package:nmbxd/app/widgets/edit_post.dart';
+import 'package:nmbxd/app/widgets/forum.dart';
 import 'package:nmbxd/app/widgets/guide.dart';
+import 'package:nmbxd/app/widgets/thread.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
@@ -1002,6 +1008,314 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('Desktop shortcuts, history stack, autoscroll, hover & clipboard IO', () {
+    test('ControllerStacksService supports browser-style Back/Forward in single & split view and tab restore', () {
+      Get.reset();
+      final stacks = ControllerStacksService(enablePersistence: false);
+      Get.put<ControllerStacksService>(stacks);
+      stacks.isReady.value = true;
+      addTearDown(Get.reset);
+
+      // 单栏模式：版块 -> 串100 -> 串200 -> 后退 -> 串100 -> 后退 -> 版块 -> 前进 -> 串100 -> 前进 -> 串200
+      stacks.addNewStack(ForumController(id: 4, page: 1));
+      stacks.pushController(ThreadController(id: 100, page: 1));
+      stacks.pushController(ThreadController(id: 200, page: 2));
+
+      expect(stacks.canGoBack(), isTrue);
+      expect(stacks.canGoForward(), isFalse);
+      expect(stacks.getController().id, 200);
+
+      expect(stacks.goBack(), isTrue);
+      expect(stacks.getController().id, 100);
+      expect(stacks.canGoForward(), isTrue);
+
+      expect(stacks.goBack(), isTrue);
+      expect(stacks.getController().isForum, isTrue);
+      expect(stacks.canGoBack(), isFalse);
+
+      expect(stacks.goForward(), isTrue);
+      expect(stacks.getController().id, 100);
+      expect(stacks.goForward(), isTrue);
+      expect(stacks.getController().id, 200);
+      expect(stacks.canGoForward(), isFalse);
+
+      // 主从分栏模式：左侧点串 A -> 点串 B -> 点串 C，后退/前进在 C <-> B <-> A <-> 空面板间流转
+      stacks.isSplitViewActive.value = true;
+      stacks.openThreadController(
+        ThreadController(id: 301, page: 1),
+        fromList: true,
+      );
+      stacks.openThreadController(
+        ThreadController(id: 302, page: 1),
+        fromList: true,
+      );
+      stacks.openThreadController(
+        ThreadController(id: 303, page: 1),
+        fromList: true,
+      );
+      expect(stacks.activeDetailThreadId(), 303);
+
+      expect(stacks.goBack(), isTrue);
+      expect(stacks.activeDetailThreadId(), 302);
+      expect(stacks.goBack(), isTrue);
+      expect(stacks.activeDetailThreadId(), 301);
+      expect(stacks.goForward(), isTrue);
+      expect(stacks.activeDetailThreadId(), 302);
+      expect(stacks.goForward(), isTrue);
+      expect(stacks.activeDetailThreadId(), 303);
+
+      // 标签页关闭与 Ctrl+Shift+T 恢复
+      stacks.addNewStack(ForumController(id: 20, page: 3));
+      expect(stacks.length, 2);
+      stacks.removeStackAt(1);
+      expect(stacks.length, 1);
+      expect(stacks.canReopenClosedTab, isTrue);
+
+      final restoredIdx = stacks.reopenLastClosedTab();
+      expect(restoredIdx, 1);
+      expect(stacks.length, 2);
+      expect(stacks.getController(1).id, 20);
+      expect(stacks.getController(1).page, 3);
+    });
+
+    test('DesktopInteractionHub resolves split-pane target intuitively by hover -> last interaction -> thread/forum intent', () {
+      Get.reset();
+      final stacks = ControllerStacksService(enablePersistence: false);
+      Get.put<ControllerStacksService>(stacks);
+      stacks.isReady.value = true;
+      stacks.isSplitViewActive.value = true;
+      stacks.addNewStack(ForumController(id: 4, page: 1));
+      stacks.openThreadController(
+        ThreadController(id: 555, page: 1),
+        fromList: true,
+      );
+      final hub = DesktopInteractionHub.instance;
+      hub.resetPaneTrackingForTest();
+      addTearDown(() {
+        hub.resetPaneTrackingForTest();
+        Get.reset();
+      });
+
+      // 默认优先右侧详情串
+      expect(hub.resolveTargetController()?.id, 555);
+
+      // 鼠标悬停到左侧列表时，通用操作自动跟随左侧列表
+      hub.setHoveredPane(ActivePane.master);
+      expect(hub.resolveTargetController()?.id, 4);
+
+      // 串专属操作（如 R 回复 / P 只看 Po）即使悬停左侧仍锁定右侧串
+      expect(hub.resolveTargetController(preferThread: true)?.id, 555);
+      // 版块专属操作（如 N 发新串）即使悬停右侧仍锁定左侧版块
+      hub.setHoveredPane(ActivePane.detail);
+      expect(hub.resolveTargetController(preferForum: true)?.id, 4);
+
+      // 鼠标移出后回退到最后一次点击交互的面板
+      hub.markPaneInteracted(ActivePane.master);
+      hub.clearHoveredPane(ActivePane.detail);
+      expect(hub.resolveTargetController()?.id, 4);
+    });
+
+    test('MiddleClickAutoscrollWrapper speed curve & MiddleClickCoordinator prevent link/autoscroll conflicts', () {
+      expect(MiddleClickAutoscrollWrapper.computePixelsPerSecond(0.0), 0.0);
+      expect(MiddleClickAutoscrollWrapper.computePixelsPerSecond(11.9), 0.0);
+      expect(MiddleClickAutoscrollWrapper.computePixelsPerSecond(-11.9), 0.0);
+      expect(
+        MiddleClickAutoscrollWrapper.computePixelsPerSecond(60.0),
+        greaterThan(200.0),
+      );
+      expect(
+        MiddleClickAutoscrollWrapper.computePixelsPerSecond(-60.0),
+        lessThan(-200.0),
+      );
+      expect(
+        MiddleClickAutoscrollWrapper.computePixelsPerSecond(5000.0),
+        4800.0,
+      );
+
+      // 中键单击卡片（无拖动）→ 触发卡片后台打开
+      MiddleClickCoordinator.reset();
+      MiddleClickCoordinator.beginLinkTargetPress();
+      expect(MiddleClickCoordinator.completeLinkTargetPress(), isTrue);
+
+      // 中键按住卡片并拖动启动自动滚屏 → 取消卡片后台打开
+      MiddleClickCoordinator.reset();
+      MiddleClickCoordinator.beginLinkTargetPress();
+      MiddleClickCoordinator.markConsumedByAutoscroll();
+      expect(MiddleClickCoordinator.completeLinkTargetPress(), isFalse);
+      MiddleClickCoordinator.reset();
+    });
+
+    test('normalizeUploadImageBytes passes PNG through and transcodes BMP screenshots to PNG', () async {
+      expect(isSupportedImagePath('photo.png'), isTrue);
+      expect(isSupportedImagePath('shot.BMP'), isTrue);
+      expect(isSupportedImagePath('meme.webp'), isTrue);
+      expect(isSupportedImagePath('notes.txt'), isFalse);
+
+      final sample = img.Image(width: 8, height: 8);
+      final pngBytes = Uint8List.fromList(img.encodePng(sample));
+      final keptPng = await normalizeUploadImageBytes(
+        pngBytes,
+        filenameHint: 'a.png',
+      );
+      expect(keptPng, equals(pngBytes));
+
+      final bmpBytes = Uint8List.fromList(img.encodeBmp(sample));
+      final converted = await normalizeUploadImageBytes(
+        bmpBytes,
+        filenameHint: 'clipboard.bmp',
+      );
+      expect(converted, isNotNull);
+      // PNG 文件魔数: 0x89 0x50 0x4E 0x47
+      expect(converted!.sublist(0, 4), equals([0x89, 0x50, 0x4E, 0x47]));
+    });
+
+    test('ImageController multi-image gallery navigation bounds & updates post', () {
+      Post makeImagePost(int id) => Post(
+            id: id,
+            forumId: 4,
+            replyCount: 0,
+            postTime: DateTime.utc(2026, 12, 23),
+            userHash: 'User1',
+            name: '',
+            title: '',
+            content: '图 $id',
+            image: 'img_$id',
+            imageExtension: '.png',
+            isAdmin: false,
+          );
+
+      final p1 = makeImagePost(1);
+      final p2 = makeImagePost(2);
+      final p3 = makeImagePost(3);
+
+      final ctrl = ImageController(
+        heroTag: UniqueKey(),
+        post: p2,
+        galleryPosts: [p1, p2, p3],
+        initialGalleryIndex: 1,
+      );
+      expect(ctrl.hasGallery, isTrue);
+      expect(ctrl.canGoPrev, isTrue);
+      expect(ctrl.canGoNext, isTrue);
+      expect(ctrl.post.value?.id, 2);
+
+      expect(ctrl.selectGalleryIndex(0), isTrue);
+      expect(ctrl.post.value?.id, 1);
+      expect(ctrl.canGoPrev, isFalse);
+      expect(ctrl.canGoNext, isTrue);
+
+      expect(ctrl.selectGalleryIndex(2), isTrue);
+      expect(ctrl.post.value?.id, 3);
+      expect(ctrl.canGoNext, isFalse);
+      expect(ctrl.selectGalleryIndex(3), isFalse);
+    });
+
+    testWidgets('PostHoverActionOverlay shows actions only on mouse hover and ShortcutCheatSheetDialog renders cleanly', (tester) async {
+      bool tapped = false;
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.theme,
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 300,
+                height: 120,
+                child: PostHoverActionOverlay(
+                  actions: [
+                    HoverQuickAction(
+                      icon: Icons.reply_outlined,
+                      tooltip: '引用回复',
+                      onTap: () => tapped = true,
+                    ),
+                  ],
+                  child: const Card(child: Center(child: Text('测试串卡片'))),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // 初始未悬停不展示快捷图标
+      expect(find.byIcon(Icons.reply_outlined), findsNothing);
+
+      // 鼠标移入后显现快捷操作并可点击
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await tester.pump();
+      await mouse.moveTo(tester.getCenter(find.text('测试串卡片')));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.reply_outlined), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.reply_outlined));
+      await tester.pump();
+      expect(tapped, isTrue);
+
+      // 鼠标移出后隐藏
+      await mouse.moveTo(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.reply_outlined), findsNothing);
+      await mouse.removePointer();
+
+      // 快捷键速查表正常弹出无溢出
+      await tester.pumpWidget(
+        GetMaterialApp(
+          theme: AppTheme.theme,
+          home: const Scaffold(body: ShortcutCheatSheetDialog()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('快捷键与键鼠操作指南'), findsOneWidget);
+      expect(find.text('导航与标签页'), findsOneWidget);
+      expect(find.text('浏览、滚轮与翻页'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('MiddleClickAutoscrollWrapper scrolls list when middle button is held and dragged down', (tester) async {
+      final scrollController = ScrollController();
+      addTearDown(scrollController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MiddleClickAutoscrollWrapper(
+              scrollController: scrollController,
+              child: ListView.builder(
+                controller: scrollController,
+                itemCount: 80,
+                itemBuilder: (_, i) => SizedBox(
+                  height: 60,
+                  child: Text('Item $i'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(scrollController.offset, 0.0);
+
+      final center = tester.getCenter(find.byType(ListView));
+      final mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await mouse.down(center);
+      await tester.pump();
+      await mouse.moveTo(center + const Offset(0, 120));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 120));
+
+      expect(scrollController.offset, greaterThan(50.0));
+
+      await mouse.up();
+      await tester.pumpAndSettle();
+      final stoppedOffset = scrollController.offset;
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(scrollController.offset, stoppedOffset);
     });
   });
 }

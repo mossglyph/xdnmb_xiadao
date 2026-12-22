@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:path/path.dart' as p;
 import 'package:xdnmb_api/xdnmb_api.dart' hide Image;
@@ -21,9 +22,28 @@ import '../utils/navigation.dart';
 import '../utils/platform_file.dart';
 import '../utils/responsive.dart';
 import '../utils/toast.dart';
+import 'anchored_popover.dart';
 import 'dialog.dart';
 import 'loading.dart';
 import 'post_list_scope.dart';
+
+/// 串详情页内为图片查看器提供同串多图列表上下文（支持 ← / → 左右切图）
+class ThreadImageGalleryScope extends InheritedWidget {
+  final ValueGetter<List<PostBase>> getImagePosts;
+
+  const ThreadImageGalleryScope({
+    super.key,
+    required this.getImagePosts,
+    required super.child,
+  });
+
+  static ThreadImageGalleryScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<ThreadImageGalleryScope>();
+
+  @override
+  bool updateShouldNotify(covariant ThreadImageGalleryScope oldWidget) =>
+      getImagePosts != oldWidget.getImagePosts;
+}
 
 double? _getWidgetOffset(BuildContext context) {
   final renderBox = context.findRenderObject();
@@ -339,16 +359,74 @@ class _ThumbImageState extends State<ThumbImage> {
   PostBase get _post => widget.post;
 
   Future<void> _toImage() async {
+    List<PostBase> galleryPosts = const [];
+    int initialIndex = 0;
+    final scope = ThreadImageGalleryScope.maybeOf(context);
+    if (scope != null) {
+      final list = scope.getImagePosts();
+      final idx = list.indexWhere((p) => p.id == _post.id);
+      if (idx >= 0 && list.length > 1) {
+        galleryPosts = list;
+        initialIndex = idx;
+      }
+    }
+
     final result = await AppRoutes.toImage(ImageController(
         heroTag: _heroTag,
         post: _post,
         poUserHash: widget.poUserHash,
         canReturnImageData: widget.canReturnImageData,
         quarterTurns: _largeImageKey.currentState?._quarterTurns.value ?? 0,
-        mirror: _largeImageKey.currentState?._mirror.value ?? false));
+        mirror: _largeImageKey.currentState?._mirror.value ?? false,
+        galleryPosts: galleryPosts,
+        initialGalleryIndex: initialIndex));
     if (widget.onPaintImage != null && result is Uint8List) {
       widget.onPaintImage!(result);
     }
+  }
+
+  void _showThumbContextMenu(BuildContext context, Offset globalPosition) {
+    showCursorContextMenu(
+      context: context,
+      globalPosition: globalPosition,
+      header: '图片操作',
+      items: [
+        CursorContextMenuItem(
+          icon: Icons.open_in_full,
+          label: '查看大图',
+          onTap: _toImage,
+        ),
+        CursorContextMenuItem(
+          icon: Icons.download_outlined,
+          label: '保存原图',
+          onTap: () => savePostImage(_post),
+        ),
+        CursorContextMenuItem(
+          icon: Icons.brush_outlined,
+          label: '涂鸦',
+          onTap: () async {
+            final data = await loadImage(_post);
+            if (data != null) {
+              final result = await AppRoutes.toPaint(
+                  PaintController(data, widget.canReturnImageData));
+              if (widget.onPaintImage != null && result is Uint8List) {
+                widget.onPaintImage!(result);
+              }
+            }
+          },
+        ),
+        if (_post.imageUrl != null)
+          CursorContextMenuItem(
+            icon: Icons.link,
+            label: '复制图片链接',
+            dividerBefore: true,
+            onTap: () async {
+              await Clipboard.setData(ClipboardData(text: _post.imageUrl!));
+              showToast('已复制图片链接');
+            },
+          ),
+      ],
+    );
   }
 
   void _setScrollPosition() =>
@@ -381,9 +459,13 @@ class _ThumbImageState extends State<ThumbImage> {
   Widget build(BuildContext context) {
     final settings = SettingsService.to;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.translucent,
-      onTap: () async {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onSecondaryTapUp: (details) =>
+            _showThumbContextMenu(context, details.globalPosition),
+        onTap: () async {
         if (_isShowingLargeImage) {
           if (mounted) {
             _jumpToPosition();
@@ -429,6 +511,7 @@ class _ThumbImageState extends State<ThumbImage> {
                       : const SizedBox.shrink();
                 },
               ),
+      ),
       ),
     );
   }

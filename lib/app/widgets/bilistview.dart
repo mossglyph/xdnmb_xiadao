@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_refresh/easy_refresh.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:infinite_scroll_pagination/infinite_scroll_pagination.dart';
@@ -11,10 +12,12 @@ import '../data/services/stack.dart';
 import '../data/services/user.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/exception.dart';
 import '../utils/responsive.dart';
 import '../utils/theme.dart';
 import '../utils/toast.dart';
+import 'desktop_interactions.dart';
 import 'listenable.dart';
 import 'loading.dart';
 import 'post_list_scope.dart';
@@ -253,6 +256,74 @@ class _BiListViewState<T> extends State<BiListView<T>>
   String? _pagingUpError;
 
   String? _pagingDownError;
+
+  /// 鼠标滚轮在列表底部继续下翻的累计量与防误触时间戳
+  double _wheelBottomOverscrollAccum = 0.0;
+  DateTime? _lastWheelOverscrollAt;
+  DateTime? _lastWheelLoadTriggeredAt;
+  DateTime? _lastFontZoomAt;
+
+  void _handleViewportPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+
+    // 滚动列表时收起悬停预览气泡，防止浮层错位
+    DesktopInteractionHub.instance.dismissAllHoverOverlays();
+
+    // Ctrl / Cmd + 滚轮：缩放阅读字号并拦截列表滚动
+    if (DesktopInteractionHub.isCtrlOrMetaPressed() &&
+        event.scrollDelta.dy != 0) {
+      GestureBinding.instance.pointerSignalResolver.register(event, (e) {
+        final now = DateTime.now();
+        if (_lastFontZoomAt != null &&
+            now.difference(_lastFontZoomAt!).inMilliseconds < 110) {
+          return;
+        }
+        _lastFontZoomAt = now;
+        if (Get.isRegistered<SettingsService>()) {
+          SettingsService.to
+              .adjustPostFontSize(event.scrollDelta.dy < 0 ? 1.0 : -1.0);
+        }
+      });
+      return;
+    }
+
+    // 串底继续向下滚轮：累计越界阈值后自动拉取最新回复（替代触屏上拉）
+    if (event.scrollDelta.dy > 0 &&
+        widget.lastPage == null &&
+        widget.canLoadMoreAtBottom &&
+        !_isLoadingMore.value &&
+        !_isFetchingDown &&
+        !_isRefreshing) {
+      final hasNext = _pagingDownController?.value.hasNextPage ?? true;
+      final bool atBottom = !_scrollController.hasClients ||
+          _scrollController.position.maxScrollExtent <=
+              _scrollController.position.minScrollExtent + 1.0 ||
+          _scrollController.position.pixels >=
+              _scrollController.position.maxScrollExtent - 2.0;
+
+      if (atBottom && !hasNext) {
+        final now = DateTime.now();
+        if (_lastWheelOverscrollAt == null ||
+            now.difference(_lastWheelOverscrollAt!).inMilliseconds > 650) {
+          _wheelBottomOverscrollAccum = 0.0;
+        }
+        _lastWheelOverscrollAt = now;
+        _wheelBottomOverscrollAccum += event.scrollDelta.dy;
+
+        final bool cooldownPassed = _lastWheelLoadTriggeredAt == null ||
+            now.difference(_lastWheelLoadTriggeredAt!).inMilliseconds >= 1200;
+        if (_wheelBottomOverscrollAccum >= 160.0 && cooldownPassed) {
+          _wheelBottomOverscrollAccum = 0.0;
+          _lastWheelLoadTriggeredAt = now;
+          _loadMore();
+        }
+      } else {
+        _wheelBottomOverscrollAccum = 0.0;
+      }
+    } else if (event.scrollDelta.dy < 0) {
+      _wheelBottomOverscrollAccum = 0.0;
+    }
+  }
 
   int? _getNextUpPageKey(PagingState<int, T> state) {
     final prevKey = state.keys?.lastOrNull;
@@ -728,61 +799,87 @@ class _BiListViewState<T> extends State<BiListView<T>>
                   (availableWidth - AppResponsive.threadMaxReadingWidth) / 2.0;
             }
 
-            final Widget scrollable = Scrollable(
-              controller: _scrollController,
-              physics: isOutOfBoundary
-                  ? physics
-                  : const ClampingScrollPhysics(
-                      parent: RangeMaintainingScrollPhysics()),
-              viewportBuilder: (context, position) => Viewport(
-                offset: position,
-                center: _downKey,
-                slivers: [
-                  const SliverToBoxAdapter(child: _BiListViewHeader()),
-                  if (_initialPage > 1)
-                    BiListView.buildPagedSliver<T>(
-                      key: _upKey,
-                      pagingController: _pagingUpController!,
-                      columns: columns,
-                      horizontalMargin: horizontalMargin,
-                      builderDelegate: PagedChildBuilderDelegate<T>(
-                        itemBuilder: _itemBuilder,
-                        firstPageErrorIndicatorBuilder: (context) =>
-                            _errorWidgetBuilder(
-                                isPagingUp: true, isAtCenter: true),
-                        newPageErrorIndicatorBuilder: (context) =>
-                            _errorWidgetBuilder(isPagingUp: true),
-                        firstPageProgressIndicatorBuilder: (context) =>
-                            const LoadingIndicator(),
-                        newPageProgressIndicatorBuilder: (context) =>
-                            const _MinHeightIndicator(
-                                child: TopCenterLoadingText()),
-                        noItemsFoundIndicatorBuilder: (context) =>
-                            const SizedBox.shrink(),
-                      ),
-                    ),
-                  BiListView.buildPagedSliver<T>(
-                    key: _downKey,
-                    pagingController: _pagingDownController!,
-                    columns: columns,
-                    horizontalMargin: horizontalMargin,
-                    builderDelegate: PagedChildBuilderDelegate<T>(
-                      itemBuilder: _itemBuilder,
-                      firstPageErrorIndicatorBuilder: (context) =>
-                          _errorWidgetBuilder(
-                              isPagingUp: false, isAtCenter: true),
-                      newPageErrorIndicatorBuilder: (context) =>
-                          _errorWidgetBuilder(isPagingUp: false),
-                      firstPageProgressIndicatorBuilder: (context) =>
-                          const LoadingIndicator(),
-                      newPageProgressIndicatorBuilder: (context) =>
-                          const _MinHeightIndicator(
-                              child: TopCenterLoadingText()),
-                      noItemsFoundIndicatorBuilder: widget.noItemsFoundBuilder,
-                      noMoreItemsIndicatorBuilder: _noMoreItems,
+            final Widget scrollable = NotificationListener<ScrollStartNotification>(
+              onNotification: (notification) {
+                DesktopInteractionHub.instance.dismissAllHoverOverlays();
+                return false;
+              },
+              child: MiddleClickAutoscrollWrapper(
+                scrollController: _scrollController,
+                onReachBottomLoadMore: (widget.lastPage == null &&
+                        widget.canLoadMoreAtBottom)
+                    ? () {
+                        if (!_isLoadingMore.value &&
+                            !_isFetchingDown &&
+                            !_isRefreshing &&
+                            !(_pagingDownController?.value.hasNextPage ??
+                                true)) {
+                          _loadMore();
+                        }
+                      }
+                    : null,
+                child: Scrollable(
+                  controller: _scrollController,
+                  physics: isOutOfBoundary
+                      ? physics
+                      : const ClampingScrollPhysics(
+                          parent: RangeMaintainingScrollPhysics()),
+                  viewportBuilder: (context, position) => Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerSignal: _handleViewportPointerSignal,
+                    child: Viewport(
+                      offset: position,
+                      center: _downKey,
+                      slivers: [
+                        const SliverToBoxAdapter(child: _BiListViewHeader()),
+                        if (_initialPage > 1)
+                          BiListView.buildPagedSliver<T>(
+                            key: _upKey,
+                            pagingController: _pagingUpController!,
+                            columns: columns,
+                            horizontalMargin: horizontalMargin,
+                            builderDelegate: PagedChildBuilderDelegate<T>(
+                              itemBuilder: _itemBuilder,
+                              firstPageErrorIndicatorBuilder: (context) =>
+                                  _errorWidgetBuilder(
+                                      isPagingUp: true, isAtCenter: true),
+                              newPageErrorIndicatorBuilder: (context) =>
+                                  _errorWidgetBuilder(isPagingUp: true),
+                              firstPageProgressIndicatorBuilder: (context) =>
+                                  const LoadingIndicator(),
+                              newPageProgressIndicatorBuilder: (context) =>
+                                  const _MinHeightIndicator(
+                                      child: TopCenterLoadingText()),
+                              noItemsFoundIndicatorBuilder: (context) =>
+                                  const SizedBox.shrink(),
+                            ),
+                          ),
+                        BiListView.buildPagedSliver<T>(
+                          key: _downKey,
+                          pagingController: _pagingDownController!,
+                          columns: columns,
+                          horizontalMargin: horizontalMargin,
+                          builderDelegate: PagedChildBuilderDelegate<T>(
+                            itemBuilder: _itemBuilder,
+                            firstPageErrorIndicatorBuilder: (context) =>
+                                _errorWidgetBuilder(
+                                    isPagingUp: false, isAtCenter: true),
+                            newPageErrorIndicatorBuilder: (context) =>
+                                _errorWidgetBuilder(isPagingUp: false),
+                            firstPageProgressIndicatorBuilder: (context) =>
+                                const LoadingIndicator(),
+                            newPageProgressIndicatorBuilder: (context) =>
+                                const _MinHeightIndicator(
+                                    child: TopCenterLoadingText()),
+                            noItemsFoundIndicatorBuilder:
+                                widget.noItemsFoundBuilder,
+                            noMoreItemsIndicatorBuilder: _noMoreItems,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             );
 

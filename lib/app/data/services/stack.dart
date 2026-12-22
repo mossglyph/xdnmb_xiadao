@@ -37,15 +37,24 @@ class ControllerData {
   }
 
   void _save() => ControllerStacksService.to._controllerBox
-      .put(key, PostListControllerData.fromController(controller));
+      ?.put(key, PostListControllerData.fromController(controller));
 
   void _dispose() => controller.dispose();
 }
+
+const int _maxHistoryPerTab = 50;
+const int _maxClosedTabs = 20;
 
 class _StackData {
   final int keyId;
 
   final List<ControllerData> controllers;
+
+  /// 当前标签页的前进历史（轻量快照，不常驻旧 Widget 树）
+  final List<PostListControllerData> forwardStack = [];
+
+  /// 主从分栏下从左侧列表切换串（A -> B -> C）时保留的上一串历史
+  final List<PostListControllerData> splitBackStack = [];
 
   /// 用来提醒 [_StackData] 的变化
   final Notifier _notifier = Notifier();
@@ -55,14 +64,36 @@ class _StackData {
   void _dispose() => _notifier.dispose();
 
   _StackData(this.keyId, this.controllers);
+
+  void pushForward(PostListControllerData data) {
+    forwardStack.add(data);
+    if (forwardStack.length > _maxHistoryPerTab) {
+      forwardStack.removeAt(0);
+    }
+  }
+
+  void pushSplitBack(PostListControllerData data) {
+    splitBackStack.add(data);
+    if (splitBackStack.length > _maxHistoryPerTab) {
+      splitBackStack.removeAt(0);
+    }
+  }
 }
 
 class ControllerStacksService extends GetxService {
   static final ControllerStacksService to = Get.find<ControllerStacksService>();
 
-  late final Box<PostListControllerData> _controllerBox;
+  final bool _enablePersistence;
+
+  ControllerStacksService({bool enablePersistence = true})
+      : _enablePersistence = enablePersistence;
+
+  Box<PostListControllerData>? _controllerBox;
 
   final List<_StackData> _stacks = [];
+
+  /// 最近关闭的标签页快照（用于 Ctrl+Shift+T 恢复）
+  final List<List<PostListControllerData>> _closedTabs = [];
 
   int _currentStackIndex = 0;
 
@@ -83,7 +114,10 @@ class ControllerStacksService extends GetxService {
   set index(int index) {
     if (index >= 0 && index < _stacks.length) {
       _currentStackIndex = index;
-      PersistentDataService.to.controllerStackListIndex = index;
+      if (Get.isRegistered<PersistentDataService>() &&
+          PersistentDataService.to.isReady.value) {
+        PersistentDataService.to.controllerStackListIndex = index;
+      }
       _notify();
     } else {
       debugPrint('index out of bounds');
@@ -111,17 +145,25 @@ class ControllerStacksService extends GetxService {
   List<ControllerData> getControllers([int? index]) =>
       _stacks[index ?? this.index].controllers;
 
-  void pushController(PostListController controller, [int? index]) {
+  void pushController(
+    PostListController controller, [
+    int? index,
+    bool clearForward = true,
+  ]) {
     index = index ?? this.index;
     if (index >= 0 && index < _stacks.length) {
-      final controllers = _stacks[index].controllers;
+      final stack = _stacks[index];
+      if (clearForward) {
+        stack.forwardStack.clear();
+      }
+      final controllers = stack.controllers;
       final controllerData = ControllerData(
-          _hiveKey(_stacks[index].keyId, controllers.length), controller);
+          _hiveKey(stack.keyId, controllers.length), controller);
       controllers.add(controllerData);
 
-      _controllerBox.put(controllerData.key,
+      _controllerBox?.put(controllerData.key,
           PostListControllerData.fromController(controller));
-      _stacks[index]._notify();
+      stack._notify();
       _notify();
     } else {
       debugPrint('pushController(): index out of bounds');
@@ -135,7 +177,7 @@ class ControllerStacksService extends GetxService {
       if (controllers.isNotEmpty) {
         final controllerData = controllers.removeLast();
         controllerData._dispose();
-        _controllerBox.delete(controllerData.key);
+        _controllerBox?.delete(controllerData.key);
 
         _stacks[index]._notify();
         _notify();
@@ -154,16 +196,26 @@ class ControllerStacksService extends GetxService {
     _stacks.add(_StackData(_latestKeyId, [controllerData]));
     _stackListLength.value = _stacks.length;
 
-    _controllerBox.put(
+    _controllerBox?.put(
         controllerData.key, PostListControllerData.fromController(controller));
     _notify();
   }
 
-  void removeStackAt(int index) {
+  void removeStackAt(int index, {bool recordClosed = true}) {
     if (_stacks.length <= 1) {
       debugPrint('removeStackAt(): stacks\' length is less than 2');
     } else if (index >= 0 && index < _stacks.length) {
       final stack = _stacks.removeAt(index);
+
+      if (recordClosed && stack.controllers.isNotEmpty) {
+        _closedTabs.add([
+          for (final c in stack.controllers)
+            PostListControllerData.fromController(c.controller),
+        ]);
+        if (_closedTabs.length > _maxClosedTabs) {
+          _closedTabs.removeAt(0);
+        }
+      }
 
       _stackListLength.value = _stacks.length;
       if (this.index > index) {
@@ -174,7 +226,7 @@ class ControllerStacksService extends GetxService {
 
       for (final contorllerData in stack.controllers) {
         contorllerData._dispose();
-        _controllerBox.delete(contorllerData.key);
+        _controllerBox?.delete(contorllerData.key);
       }
       stack._dispose();
 
@@ -184,9 +236,29 @@ class ControllerStacksService extends GetxService {
     }
   }
 
-  void replaceLastController(PostListController controller, [int? index]) {
+  bool get canReopenClosedTab => _closedTabs.isNotEmpty;
+
+  /// 恢复最近关闭的标签页（Ctrl/Cmd + Shift + T），返回新建标签页下标；无可恢复项返回 null
+  int? reopenLastClosedTab() {
+    if (_closedTabs.isEmpty) return null;
+    final snapshot = _closedTabs.removeLast();
+    if (snapshot.isEmpty) return null;
+
+    addNewStack(snapshot.first.toController(true));
+    final newIndex = _stacks.length - 1;
+    for (int i = 1; i < snapshot.length; i++) {
+      pushController(snapshot[i].toController(true), newIndex, false);
+    }
+    return newIndex;
+  }
+
+  void replaceLastController(
+    PostListController controller, [
+    int? index,
+    bool clearForward = true,
+  ]) {
     popController(index);
-    pushController(controller, index);
+    pushController(controller, index, clearForward);
   }
 
   /// 在「主从分栏」模式下，将当前标签页的控制器栈拆分为：
@@ -230,7 +302,8 @@ class ControllerStacksService extends GetxService {
     return part.details.last.controller.id;
   }
 
-  /// 从左侧列表点击打开串：在主从分栏模式下替换右侧已打开的串栈，保持左侧列表不动；
+  /// 从左侧列表点击打开串：在主从分栏模式下替换右侧已打开的串栈（并记入分栏后退历史，
+  /// 使鼠标后退/前进可在连续看过的串 A <-> B <-> C 之间来回切换），保持左侧列表不动；
   /// 在单栏/瀑布流模式下正常压栈。
   void openThreadController(
     PostListController threadController, {
@@ -238,9 +311,22 @@ class ControllerStacksService extends GetxService {
     int? index,
   }) {
     final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return;
+    final stack = _stacks[targetIndex];
     if (isSplitViewActive.value && fromList) {
       final part = partitionForSplitView(targetIndex);
       if (part.master != null && part.details.isNotEmpty) {
+        final top = part.details.last.controller;
+        if (top.postListType == threadController.postListType &&
+            top.id == threadController.id) {
+          threadController.dispose();
+          return;
+        }
+        for (final item in part.details) {
+          stack.pushSplitBack(
+            PostListControllerData.fromController(item.controller),
+          );
+        }
         for (int i = 0; i < part.details.length; i++) {
           popController(targetIndex);
         }
@@ -249,11 +335,113 @@ class ControllerStacksService extends GetxService {
     pushController(threadController, targetIndex);
   }
 
+  bool canGoBack([int? index]) {
+    final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return false;
+    final stack = _stacks[targetIndex];
+    if (isSplitViewActive.value) {
+      final part = partitionForSplitView(targetIndex);
+      if (part.details.length > 1) return true;
+      if (part.details.length == 1) {
+        return stack.splitBackStack.isNotEmpty || part.master != null;
+      }
+      return part.masterIndex > 0;
+    }
+    return stack.controllers.length > 1;
+  }
+
+  bool canGoForward([int? index]) {
+    final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return false;
+    return _stacks[targetIndex].forwardStack.isNotEmpty;
+  }
+
+  /// 浏览器风格后退：弹出当前视图并记录到当前标签页前进栈（支持主从分栏 A <-> B <-> C）。
+  bool goBack([int? index]) {
+    final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return false;
+    final stack = _stacks[targetIndex];
+
+    if (isSplitViewActive.value) {
+      final part = partitionForSplitView(targetIndex);
+      if (part.details.length > 1) {
+        stack.pushForward(
+          PostListControllerData.fromController(part.details.last.controller),
+        );
+        popController(targetIndex);
+        return true;
+      }
+      if (part.details.length == 1) {
+        stack.pushForward(
+          PostListControllerData.fromController(part.details.last.controller),
+        );
+        if (stack.splitBackStack.isNotEmpty) {
+          final prev = stack.splitBackStack.removeLast();
+          replaceLastController(prev.toController(true), targetIndex, false);
+          return true;
+        }
+        if (part.master != null) {
+          popController(targetIndex);
+          return true;
+        }
+        stack.forwardStack.removeLast();
+        return false;
+      }
+      if (part.masterIndex > 0 && part.master != null) {
+        stack.pushForward(
+          PostListControllerData.fromController(part.master!.controller),
+        );
+        popMasterController(targetIndex);
+        return true;
+      }
+      return false;
+    }
+
+    if (stack.controllers.length > 1) {
+      stack.pushForward(
+        PostListControllerData.fromController(stack.controllers.last.controller),
+      );
+      popController(targetIndex);
+      return true;
+    }
+    return false;
+  }
+
+  /// 浏览器风格前进：恢复当前标签页最近一次后退离开的视图。
+  bool goForward([int? index]) {
+    final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return false;
+    final stack = _stacks[targetIndex];
+    if (stack.forwardStack.isEmpty) return false;
+
+    final nextData = stack.forwardStack.removeLast();
+    final nextController = nextData.toController(true);
+
+    if (isSplitViewActive.value && nextController.isThreadType) {
+      final part = partitionForSplitView(targetIndex);
+      if (part.master != null && part.details.isNotEmpty) {
+        stack.pushSplitBack(
+          PostListControllerData.fromController(part.details.last.controller),
+        );
+        replaceLastController(nextController, targetIndex, false);
+        return true;
+      }
+    }
+
+    pushController(nextController, targetIndex, false);
+    return true;
+  }
+
   /// 关闭右侧分栏中的所有串详情，回到纯列表状态
   void closeDetailThreads([int? index]) {
     final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return;
+    final stack = _stacks[targetIndex];
     final part = partitionForSplitView(targetIndex);
     if (part.master != null && part.details.isNotEmpty) {
+      stack.pushForward(
+        PostListControllerData.fromController(part.details.last.controller),
+      );
       for (int i = 0; i < part.details.length; i++) {
         popController(targetIndex);
       }
@@ -313,9 +501,10 @@ class ControllerStacksService extends GetxService {
   Future<void> _buildStacks() async {
     final settings = SettingsService.to;
 
-    if (settings.isRestoreTabs && _controllerBox.isNotEmpty) {
-      final map = _controllerBox.toMap();
-      await _controllerBox.clear();
+    final box = _controllerBox;
+    if (settings.isRestoreTabs && box != null && box.isNotEmpty) {
+      final map = box.toMap();
+      await box.clear();
       final List<int> keys = List.from(map.keys)..sort();
       final Map<int, List<int>> keysMap = {};
 
@@ -350,7 +539,7 @@ class ControllerStacksService extends GetxService {
 
       _currentStackIndex = PersistentDataService.to.controllerStackListIndex;
     } else {
-      await _controllerBox.clear();
+      await box?.clear();
       addNewStack(
           ForumTypeController.fromForumData(forum: settings.initialForum));
     }
@@ -359,6 +548,11 @@ class ControllerStacksService extends GetxService {
   @override
   void onInit() async {
     super.onInit();
+
+    if (!_enablePersistence) {
+      isReady.value = true;
+      return;
+    }
 
     _controllerBox =
         await Hive.openBox<PostListControllerData>(HiveBoxName.controllers);
@@ -385,7 +579,7 @@ class ControllerStacksService extends GetxService {
   @override
   void onClose() async {
     notifier.dispose();
-    await _controllerBox.close();
+    await _controllerBox?.close();
     isReady.value = false;
 
     super.onClose();

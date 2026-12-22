@@ -8,8 +8,11 @@ import 'package:xdnmb_api/xdnmb_api.dart';
 import '../data/services/forum.dart';
 import '../routes/routes.dart';
 import '../widgets/dialog.dart';
+import '../widgets/forum.dart';
 import '../widgets/reference.dart';
+import '../widgets/thread.dart';
 import 'extensions.dart';
+import 'navigation.dart';
 import 'regex.dart';
 import 'toast.dart';
 
@@ -123,8 +126,14 @@ Future<void> launchUri(Uri uri) async {
 }
 
 /// [mainPostId] 和 [poUserHash] 为引用串的主串 ID 和 Po 饼干（非被引用串）
-void parseUrl(
-    {required String url, Uri? uri, int? mainPostId, String? poUserHash}) {
+/// [openInBackgroundTab] 为 true 时（如 Ctrl/Cmd+点击或中键），站内链接与引用原串在后台新标签页打开。
+void parseUrl({
+  required String url,
+  Uri? uri,
+  int? mainPostId,
+  String? poUserHash,
+  bool openInBackgroundTab = false,
+}) {
   uri ??= Uri.tryParse(url);
 
   if (uri != null) {
@@ -138,11 +147,41 @@ void parseUrl(
           case PathNames.reference:
             final id = queries['postId'].tryParseInt();
             if (id != null) {
-              postListDialog(Center(
-                  child: ReferenceCard(
-                      postId: id,
-                      mainPostId: mainPostId,
-                      poUserHash: poUserHash)));
+              if (openInBackgroundTab) {
+                ReferenceCache.getOrFetch(id).then((refData) {
+                  final targetMainId = refData.data.mainPostId;
+                  if (targetMainId != null) {
+                    openNewTabBackground(
+                      ThreadController(
+                        id: targetMainId,
+                        page: refData.data.page ?? 1,
+                        mainPost: refData.reference.id == targetMainId
+                            ? refData.reference
+                            : null,
+                        jumpToId: (!refData.data.isMainPost &&
+                                refData.data.page != null)
+                            ? refData.reference.id
+                            : null,
+                      ),
+                    );
+                    showToast('已在新标签页后台打开 ${targetMainId.toPostNumber()}');
+                  } else {
+                    postListDialog(Center(
+                        child: ReferenceCard(
+                            postId: id,
+                            mainPostId: mainPostId,
+                            poUserHash: poUserHash)));
+                  }
+                }).catchError((_) {
+                  showToast('获取引用 ${id.toPostNumber()} 失败');
+                });
+              } else {
+                postListDialog(Center(
+                    child: ReferenceCard(
+                        postId: id,
+                        mainPostId: mainPostId,
+                        poUserHash: poUserHash)));
+              }
             } else {
               debugPrint('未知的引用链接：$url');
             }
@@ -152,12 +191,19 @@ void parseUrl(
             uri = Uri.tryParse(newUrl);
             if (uri?.host.isNotEmpty ?? false) {
               parseUrl(
-                  url: newUrl,
-                  uri: uri,
-                  mainPostId: mainPostId,
-                  poUserHash: poUserHash);
+                url: newUrl,
+                uri: uri,
+                mainPostId: mainPostId,
+                poUserHash: poUserHash,
+                openInBackgroundTab: openInBackgroundTab,
+              );
             } else {
-              _parseXdnmbUrl(url, paths, queries);
+              _parseXdnmbUrl(
+                url,
+                paths,
+                queries,
+                openInBackgroundTab: openInBackgroundTab,
+              );
             }
         }
       } else {
@@ -166,7 +212,12 @@ void parseUrl(
     } else {
       if (Regex.isXdnmbHost(host)) {
         if (paths.isNotEmpty) {
-          _parseXdnmbUrl(url, paths, queries);
+          _parseXdnmbUrl(
+            url,
+            paths,
+            queries,
+            openInBackgroundTab: openInBackgroundTab,
+          );
         }
       } else {
         launchUri(uri);
@@ -209,7 +260,11 @@ int? _getPostId(Map<String, String> parameters) {
 }
 
 void _parseXdnmbWeb(
-    String url, List<String> paths, Map<String, String> queries) {
+  String url,
+  List<String> paths,
+  Map<String, String> queries, {
+  bool openInBackgroundTab = false,
+}) {
   if (paths.length >= 2) {
     final parameters =
         _getParameters(paths.getRange(2, paths.length).toList(), queries);
@@ -222,7 +277,14 @@ void _parseXdnmbWeb(
           final forum = ForumListService.to.findForum(name);
           if (forum != null) {
             final page = _getPage(parameters);
-            AppRoutes.toForum(forumId: forum.id, page: page ?? 1);
+            if (openInBackgroundTab) {
+              openNewTabBackground(
+                ForumController(id: forum.id, page: page ?? 1),
+              );
+              showToast('已在新标签页后台打开版块');
+            } else {
+              AppRoutes.toForum(forumId: forum.id, page: page ?? 1);
+            }
           } else {
             debugPrint('未知的链接：$url');
           }
@@ -237,11 +299,21 @@ void _parseXdnmbWeb(
         if (mainPostId != null) {
           final page = _getPage(parameters);
           final postId = _getPostId(parameters);
-          AppRoutes.toThread(
-              mainPostId: mainPostId,
+          if (openInBackgroundTab) {
+            openNewTabBackground(ThreadController(
+              id: mainPostId,
               page: page ?? 1,
               cancelAutoJump: page != null && postId == null,
-              jumpToId: postId);
+              jumpToId: postId,
+            ));
+            showToast('已在新标签页后台打开 ${mainPostId.toPostNumber()}');
+          } else {
+            AppRoutes.toThread(
+                mainPostId: mainPostId,
+                page: page ?? 1,
+                cancelAutoJump: page != null && postId == null,
+                jumpToId: postId);
+          }
         } else {
           debugPrint('未知的链接：$url');
         }
@@ -256,7 +328,11 @@ void _parseXdnmbWeb(
 }
 
 void _parseXdnmbForum(
-    String url, List<String> paths, Map<String, String> queries) {
+  String url,
+  List<String> paths,
+  Map<String, String> queries, {
+  bool openInBackgroundTab = false,
+}) {
   if (paths.isNotEmpty) {
     final parameters =
         _getParameters(paths.getRange(1, paths.length).toList(), queries);
@@ -266,7 +342,14 @@ void _parseXdnmbForum(
       case 'timeline.html':
         final id = _getId(parameters);
         final page = _getPage(parameters);
-        AppRoutes.toTimeline(timelineId: id ?? 1, page: page ?? 1);
+        if (openInBackgroundTab) {
+          openNewTabBackground(
+            TimelineController(id: id ?? 1, page: page ?? 1),
+          );
+          showToast('已在新标签页后台打开时间线');
+        } else {
+          AppRoutes.toTimeline(timelineId: id ?? 1, page: page ?? 1);
+        }
 
         break;
       case 'showf':
@@ -274,7 +357,12 @@ void _parseXdnmbForum(
         final id = _getId(parameters);
         if (id != null && id > 0) {
           final page = _getPage(parameters);
-          AppRoutes.toForum(forumId: id, page: page ?? 1);
+          if (openInBackgroundTab) {
+            openNewTabBackground(ForumController(id: id, page: page ?? 1));
+            showToast('已在新标签页后台打开版块');
+          } else {
+            AppRoutes.toForum(forumId: id, page: page ?? 1);
+          }
         } else {
           debugPrint('未知的链接：$url');
         }
@@ -286,11 +374,21 @@ void _parseXdnmbForum(
         if (mainPostId != null && mainPostId > 0) {
           final page = _getPage(parameters);
           final postId = _getPostId(parameters);
-          AppRoutes.toThread(
-              mainPostId: mainPostId,
+          if (openInBackgroundTab) {
+            openNewTabBackground(ThreadController(
+              id: mainPostId,
               page: page ?? 1,
               cancelAutoJump: page != null && postId == null,
-              jumpToId: postId);
+              jumpToId: postId,
+            ));
+            showToast('已在新标签页后台打开 ${mainPostId.toPostNumber()}');
+          } else {
+            AppRoutes.toThread(
+                mainPostId: mainPostId,
+                page: page ?? 1,
+                cancelAutoJump: page != null && postId == null,
+                jumpToId: postId);
+          }
         } else {
           debugPrint('未知的链接：$url');
         }
@@ -302,11 +400,21 @@ void _parseXdnmbForum(
         if (mainPostId != null && mainPostId > 0) {
           final page = _getPage(parameters);
           final postId = _getPostId(parameters);
-          AppRoutes.toOnlyPoThread(
-              mainPostId: mainPostId,
+          if (openInBackgroundTab) {
+            openNewTabBackground(OnlyPoThreadController(
+              id: mainPostId,
               page: page ?? 1,
               cancelAutoJump: page != null && postId == null,
-              jumpToId: postId);
+              jumpToId: postId,
+            ));
+            showToast('已在新标签页后台打开 ${mainPostId.toPostNumber()}');
+          } else {
+            AppRoutes.toOnlyPoThread(
+                mainPostId: mainPostId,
+                page: page ?? 1,
+                cancelAutoJump: page != null && postId == null,
+                jumpToId: postId);
+          }
         } else {
           debugPrint('未知的链接：$url');
         }
@@ -337,7 +445,11 @@ const List<String> _pathRoot = [
 ];
 
 void _parseXdnmbUrl(
-    String url, List<String> paths, Map<String, String> queries) {
+  String url,
+  List<String> paths,
+  Map<String, String> queries, {
+  bool openInBackgroundTab = false,
+}) {
   if (paths.isNotEmpty) {
     switch (paths[0]) {
       case 'home':
@@ -347,7 +459,11 @@ void _parseXdnmbUrl(
         if (paths.length >= 2) {
           if (!_pathRoot.contains(paths[1])) {
             _parseXdnmbUrl(
-                url, paths.getRange(1, paths.length).toList(), queries);
+              url,
+              paths.getRange(1, paths.length).toList(),
+              queries,
+              openInBackgroundTab: openInBackgroundTab,
+            );
           } else {
             debugPrint('未知的链接：$url');
           }
@@ -358,13 +474,22 @@ void _parseXdnmbUrl(
       case 'F':
       case 't':
       case 'T':
-        _parseXdnmbWeb(url, paths, queries);
+        _parseXdnmbWeb(
+          url,
+          paths,
+          queries,
+          openInBackgroundTab: openInBackgroundTab,
+        );
         break;
       case 'forum':
       case 'Forum':
         if (paths.length >= 2) {
           _parseXdnmbForum(
-              url, paths.getRange(1, paths.length).toList(), queries);
+            url,
+            paths.getRange(1, paths.length).toList(),
+            queries,
+            openInBackgroundTab: openInBackgroundTab,
+          );
         }
 
         break;

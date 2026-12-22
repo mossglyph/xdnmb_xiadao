@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
@@ -8,6 +9,7 @@ import '../data/services/stack.dart';
 import '../data/services/xdnmb_client.dart';
 import '../modules/post_list.dart';
 import '../routes/routes.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/navigation.dart';
 import '../utils/text.dart';
 import '../utils/toast.dart';
@@ -404,35 +406,57 @@ class ForumList extends StatelessWidget {
                     forumId == forum.id &&
                     isTimeline == forum.isTimeline;
 
-                final Widget forumWidget = GestureDetector(
-                  key: ValueKey<PostList>(PostList.fromForumData(forum)),
-                  onSecondaryTapUp: (details) =>
-                      openForumContextMenu(details.globalPosition),
-                  child: ListTile(
-                    contentPadding:
-                        const EdgeInsets.only(left: 24.0, right: 16.0),
-                    visualDensity: const VisualDensity(vertical: -1.0),
-                    onTap: () {
-                      if (!controller.isForumType ||
-                          forumId != forum.id ||
-                          isTimeline != forum.isTimeline) {
-                        if (forum.isTimeline) {
-                          AppRoutes.toTimeline(timelineId: forum.id);
-                        } else {
-                          AppRoutes.toForum(forumId: forum.id);
+                final Widget forumWidget = Listener(
+                  onPointerDown: (event) {
+                    if (event.kind == PointerDeviceKind.mouse &&
+                        (event.buttons & kMiddleMouseButton) != 0) {
+                      final forumName =
+                          htmlToPlainText(context, forum.forumDisplayName);
+                      openNewTabBackground(
+                        ForumTypeController.fromForumData(forum: forum),
+                      );
+                      showToast('已在新标签页后台打开 $forumName');
+                    }
+                  },
+                  child: GestureDetector(
+                    key: ValueKey<PostList>(PostList.fromForumData(forum)),
+                    onSecondaryTapUp: (details) =>
+                        openForumContextMenu(details.globalPosition),
+                    child: ListTile(
+                      contentPadding:
+                          const EdgeInsets.only(left: 24.0, right: 16.0),
+                      visualDensity: const VisualDensity(vertical: -1.0),
+                      onTap: () {
+                        if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                          final forumName =
+                              htmlToPlainText(context, forum.forumDisplayName);
+                          openNewTabBackground(
+                            ForumTypeController.fromForumData(forum: forum),
+                          );
+                          showToast('已在新标签页后台打开 $forumName');
+                          return;
                         }
-                      }
+                        if (!controller.isForumType ||
+                            forumId != forum.id ||
+                            isTimeline != forum.isTimeline) {
+                          if (forum.isTimeline) {
+                            AppRoutes.toTimeline(timelineId: forum.id);
+                          } else {
+                            AppRoutes.toForum(forumId: forum.id);
+                          }
+                        }
 
-                      onTapEnd();
-                    },
-                    onLongPress: openForumMenu,
-                    tileColor: isSelected ? theme.focusColor : null,
-                    title: ForumName(
-                      forumId: forum.id,
-                      isTimeline: forum.isTimeline,
-                      isDeprecated: forum.isDeprecated,
-                      maxLines: 1,
-                      forumNameCache: ForumNameStyle.bodyLarge,
+                        onTapEnd();
+                      },
+                      onLongPress: openForumMenu,
+                      tileColor: isSelected ? theme.focusColor : null,
+                      title: ForumName(
+                        forumId: forum.id,
+                        isTimeline: forum.isTimeline,
+                        isDeprecated: forum.isDeprecated,
+                        maxLines: 1,
+                        forumNameCache: ForumNameStyle.bodyLarge,
+                      ),
                     ),
                   ),
                 );

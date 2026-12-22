@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:expandable_text/expandable_text.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:html_to_text/html_to_text.dart';
@@ -12,11 +13,13 @@ import '../data/services/settings.dart';
 import '../data/services/tag.dart';
 import '../data/services/time.dart';
 import '../data/services/user.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/extensions.dart';
 import '../utils/theme.dart';
 import '../utils/time.dart';
 import '../utils/toast.dart';
 import 'content.dart';
+import 'desktop_interactions.dart';
 import 'dialog.dart';
 import 'forum_name.dart';
 import 'listenable.dart';
@@ -632,6 +635,7 @@ class PostContent extends StatelessWidget {
   PostContent(
       {super.key,
       required PostBase post,
+      int? mainPostId,
       String? poUserHash,
       int? contentMaxLines,
       OnTapLinkCallback? onTapLink,
@@ -640,6 +644,7 @@ class PostContent extends StatelessWidget {
       bool canReturnImageData = false,
       bool canTapHiddenText = false,
       bool allowShowLargeImageInPlace = true,
+      bool enableTextSelection = false,
       Color? hiddenTextColor,
       TextStyle? contentTextStyle,
       OnTextCallback? onText,
@@ -669,6 +674,7 @@ class PostContent extends StatelessWidget {
 
     content = Content(
         post: post,
+        mainPostId: mainPostId,
         poUserHash: poUserHash,
         maxLines: contentMaxLines,
         onTapLink: onTapLink,
@@ -677,6 +683,7 @@ class PostContent extends StatelessWidget {
         canReturnImageData: canReturnImageData,
         canTapHiddenText: canTapHiddenText,
         allowShowLargeImageInPlace: allowShowLargeImageInPlace,
+        enableTextSelection: enableTextSelection,
         hiddenTextColor: hiddenTextColor,
         textStyle: contentTextStyle != null
             ? settings.postContentTextStyle(contentTextStyle)
@@ -800,6 +807,12 @@ class PostInkWell extends StatelessWidget {
   /// 桌面端右键点击时调用（携带全局坐标，便于在指针处弹出 Telegram 风格快捷菜单）
   final void Function(PostBase post, Offset globalPosition)? onSecondaryTapUp;
 
+  /// 桌面端中键点击时调用（与按住滚轮拖动自动滚屏自动协调不冲突）
+  final ValueSetter<PostBase>? onMiddleTap;
+
+  /// 桌面端鼠标悬停时右上角浮现的快捷操作项
+  final List<HoverQuickAction>? hoverActions;
+
   final MouseCursor? mouseCursor;
 
   final Color? hoverColor;
@@ -809,6 +822,7 @@ class PostInkWell extends StatelessWidget {
   PostInkWell(
       {super.key,
       required PostBase post,
+      int? mainPostId,
       String? poUserHash,
       int? contentMaxLines,
       OnTapLinkCallback? onTapLink,
@@ -817,6 +831,7 @@ class PostInkWell extends StatelessWidget {
       bool canReturnImageData = false,
       bool canTapHiddenText = false,
       bool allowShowLargeImageInPlace = true,
+      bool enableTextSelection = false,
       Color? hiddenTextColor,
       TextStyle? contentTextStyle,
       OnTextCallback? onText,
@@ -839,10 +854,13 @@ class PostInkWell extends StatelessWidget {
       this.onTap,
       this.onLongPress,
       this.onSecondaryTapUp,
+      this.onMiddleTap,
+      this.hoverActions,
       this.mouseCursor,
       this.hoverColor})
       : content = PostContent(
             post: post,
+            mainPostId: mainPostId,
             poUserHash: poUserHash,
             contentMaxLines: contentMaxLines,
             onTapLink: onTapLink,
@@ -851,6 +869,7 @@ class PostInkWell extends StatelessWidget {
             canReturnImageData: canReturnImageData,
             canTapHiddenText: canTapHiddenText,
             allowShowLargeImageInPlace: allowShowLargeImageInPlace,
+            enableTextSelection: enableTextSelection,
             hiddenTextColor: hiddenTextColor,
             contentTextStyle: contentTextStyle,
             onText: onText,
@@ -872,22 +891,52 @@ class PostInkWell extends StatelessWidget {
             footer: footer);
 
   @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap != null ? () => onTap!(post) : null,
-        onLongPress: onLongPress != null ? () => onLongPress!(post) : null,
-        onSecondaryTapUp: onSecondaryTapUp != null
-            ? (details) => onSecondaryTapUp!(post, details.globalPosition)
-            : null,
-        onSecondaryTap: (onSecondaryTapUp == null && onLongPress != null)
-            ? () => onLongPress!(post)
-            : null,
-        mouseCursor: mouseCursor,
-        hoverColor: hoverColor,
-        child: content,
+  Widget build(BuildContext context) {
+    Widget result = InkWell(
+      onTap: onTap != null ? () => onTap!(post) : null,
+      onLongPress: onLongPress != null ? () => onLongPress!(post) : null,
+      onSecondaryTapUp: onSecondaryTapUp != null
+          ? (details) => onSecondaryTapUp!(post, details.globalPosition)
+          : null,
+      onSecondaryTap: (onSecondaryTapUp == null && onLongPress != null)
+          ? () => onLongPress!(post)
+          : null,
+      mouseCursor: mouseCursor,
+      hoverColor: hoverColor,
+      child: content,
+    );
+
+    if (onMiddleTap != null) {
+      result = Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (event) {
+          if (event.kind == PointerDeviceKind.mouse &&
+              (event.buttons & kMiddleMouseButton) != 0) {
+            MiddleClickCoordinator.beginLinkTargetPress();
+          }
+        },
+        onPointerUp: (event) {
+          if (event.kind == PointerDeviceKind.mouse &&
+              MiddleClickCoordinator.completeLinkTargetPress()) {
+            onMiddleTap!(post);
+          }
+        },
+        child: result,
       );
+    }
+
+    if (hoverActions != null && hoverActions!.isNotEmpty) {
+      result = PostHoverActionOverlay(
+        actions: hoverActions!,
+        child: result,
+      );
+    }
+
+    return result;
+  }
 }
 
-class PostCard extends StatelessWidget {
+class PostCard extends StatefulWidget {
   final bool isSelected;
 
   final Widget child;
@@ -899,22 +948,50 @@ class PostCard extends StatelessWidget {
   });
 
   @override
+  State<PostCard> createState() => _PostCardState();
+}
+
+class _PostCardState extends State<PostCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 5.0),
-      elevation: 2.0,
-      clipBehavior: Clip.antiAlias,
-      shape: isSelected
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12.0),
-              side: BorderSide(
-                color: theme.colorScheme.primary,
-                width: 1.5,
-              ),
-            )
-          : null,
-      child: child,
+    final ShapeBorder? shape = widget.isSelected
+        ? RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12.0),
+            side: BorderSide(
+              color: theme.colorScheme.primary,
+              width: 1.5,
+            ),
+          )
+        : (_hovered
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12.0),
+                side: BorderSide(
+                  color: theme.colorScheme.primary.withValues(alpha: 0.42),
+                  width: 1.0,
+                ),
+              )
+            : null);
+
+    return MouseRegion(
+      onEnter: (event) {
+        if (event.kind != PointerDeviceKind.mouse) return;
+        if (!SettingsService.isDesktopHoverEnabledSafe) return;
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (event) {
+        if (event.kind != PointerDeviceKind.mouse) return;
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: Card(
+        margin: const EdgeInsets.symmetric(vertical: 5.0),
+        elevation: _hovered ? 3.5 : 2.0,
+        clipBehavior: Clip.antiAlias,
+        shape: shape,
+        child: widget.child,
+      ),
     );
   }
 }

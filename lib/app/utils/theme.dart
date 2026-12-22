@@ -199,7 +199,8 @@ abstract class AppTheme {
         DropdownMenuThemeData(inputDecorationTheme: lightInputDecorationTheme),
     textSelectionTheme: TextSelectionThemeData(
         cursorColor: AppTheme.primaryColorLight,
-        selectionColor: AppTheme.primaryColorLight),
+        selectionColor: AppTheme.primaryColorLight.withValues(alpha: 0.35),
+        selectionHandleColor: AppTheme.primaryColorLight),
     iconTheme: const IconThemeData(color: iconColor),
     switchTheme: SwitchThemeData(
         thumbColor: _SwitchColor(AppTheme.primaryColorLight),
@@ -257,8 +258,10 @@ abstract class AppTheme {
     inputDecorationTheme: darkInputDecorationTheme,
     dropdownMenuTheme:
         DropdownMenuThemeData(inputDecorationTheme: darkInputDecorationTheme),
-    textSelectionTheme: const TextSelectionThemeData(
-        cursorColor: Colors.white, selectionColor: Colors.white),
+    textSelectionTheme: TextSelectionThemeData(
+        cursorColor: Colors.white,
+        selectionColor: Colors.white.withValues(alpha: 0.28),
+        selectionHandleColor: Colors.white),
     iconTheme: const IconThemeData(color: iconColor),
     switchTheme: SwitchThemeData(
         thumbColor: _SwitchColor(AppTheme.primaryColorLight),

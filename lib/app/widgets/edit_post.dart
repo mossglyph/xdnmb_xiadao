@@ -43,6 +43,7 @@ import '../utils/toast.dart';
 import 'anchored_popover.dart';
 import 'checkbox.dart';
 import 'composer_panel.dart';
+import 'desktop_interactions.dart';
 import 'dialog.dart';
 import 'forum_name.dart';
 import 'image.dart';
@@ -1936,14 +1937,20 @@ class _InlineThreadComposerBarState extends State<InlineThreadComposerBar> {
         final dockedTab =
             widget.canDockRightPanel ? _c.dockedPanelTab : null;
 
-        return CallbackShortcuts(
-          bindings: <ShortcutActivator, VoidCallback>{
-            const SingleActivator(LogicalKeyboardKey.enter, control: true):
-                _c.submit,
-            const SingleActivator(LogicalKeyboardKey.enter, meta: true):
-                _c.submit,
-          },
-          child: Container(
+        return DesktopImageDropTarget(
+          textController: _c.contentController,
+          onImageImported: (img) => _c.setImage(
+            bytes: img.bytes,
+            path: img.path,
+          ),
+          child: CallbackShortcuts(
+            bindings: <ShortcutActivator, VoidCallback>{
+              const SingleActivator(LogicalKeyboardKey.enter, control: true):
+                  _c.submit,
+              const SingleActivator(LogicalKeyboardKey.enter, meta: true):
+                  _c.submit,
+            },
+            child: Container(
             decoration: BoxDecoration(
               color: theme.cardColor,
               border: Border(
@@ -2189,6 +2196,7 @@ class _InlineThreadComposerBarState extends State<InlineThreadComposerBar> {
                 ),
               ],
             ),
+          ),
           ),
         );
       },
@@ -3307,14 +3315,27 @@ class _EditPostState extends State<EditPost> {
 
   @override
   Widget build(BuildContext context) {
-    return CallbackShortcuts(
-      bindings: <ShortcutActivator, VoidCallback>{
-        const SingleActivator(LogicalKeyboardKey.enter, control: true): _submit,
-        const SingleActivator(LogicalKeyboardKey.enter, meta: true): _submit,
+    return DesktopImageDropTarget(
+      textController: _contentController,
+      acceptDropAnywhere: _mode == EditPostLayoutMode.fullPage ||
+          _mode == EditPostLayoutMode.wideDialog,
+      onImageImported: (img) {
+        _imagePath.value = img.path;
+        _imageData.value = img.bytes;
+        _imageConfig.value = null;
+        _imageWidth = null;
+        _imageHeight = null;
       },
-      child: _isMobileBottomSheet
-          ? _buildMobileBottomSheet(context)
-          : _buildWideOrPage(context),
+      child: CallbackShortcuts(
+        bindings: <ShortcutActivator, VoidCallback>{
+          const SingleActivator(LogicalKeyboardKey.enter, control: true):
+              _submit,
+          const SingleActivator(LogicalKeyboardKey.enter, meta: true): _submit,
+        },
+        child: _isMobileBottomSheet
+            ? _buildMobileBottomSheet(context)
+            : _buildWideOrPage(context),
+      ),
     );
   }
 }

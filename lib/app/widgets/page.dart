@@ -182,6 +182,37 @@ class _JumpPageDialog extends StatelessWidget {
       );
 }
 
+/// 供全局快捷键（G / Ctrl+G）直接打开指定列表控制器的跳页弹窗
+Future<void> showJumpPageForController(PostListController controller) async {
+  if (!(controller.isThreadType ||
+      controller.isForumType ||
+      (controller.isFeed && (controller as FeedController).isFeedPage))) {
+    return;
+  }
+  int? maxPage;
+  if (controller is ThreadTypeController) {
+    maxPage = controller.mainPost?.maxPage;
+  } else if (controller is FeedController) {
+    maxPage = controller.maxPage;
+  }
+
+  final int? page = await Get.dialog<int>(
+    Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 320.0),
+        child: _JumpPageContent(
+          page: controller.page,
+          maxPage: maxPage,
+          onSubmit: (p) => Get.back<int>(result: p),
+        ),
+      ),
+    ),
+  );
+  if (page != null) {
+    controller.refreshPage(page);
+  }
+}
+
 class PageButton extends StatefulWidget {
   final PostListController controller;
 
@@ -198,7 +229,11 @@ class _PageButtonState extends State<PageButton> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    return TextButton(
+    return Tooltip(
+      message: '跳转页数 (G / Ctrl+G)',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: TextButton(
       onPressed: () async {
         if (!isShowDialog) {
           isShowDialog = true;
@@ -244,6 +279,8 @@ class _PageButtonState extends State<PageButton> {
           ),
         ),
       ),
+    ),
+    ),
     );
   }
 }
