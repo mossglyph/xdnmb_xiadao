@@ -99,14 +99,30 @@ class TabList extends StatelessWidget {
 
   final VoidCallback onTapEnd;
 
-  const TabList({super.key, this.bottomPadding, required this.onTapEnd})
-      : assert(bottomPadding == null || bottomPadding >= 0.0);
+  /// 是否垂直居中包裹列表（手机端侧边抽屉默认居中，顶部下拉浮层中紧贴顶部自适应高度）
+  final bool centerContent;
+
+  const TabList({
+    super.key,
+    this.bottomPadding,
+    required this.onTapEnd,
+    this.centerContent = true,
+  }) : assert(bottomPadding == null || bottomPadding >= 0.0);
+
+  void _jumpToTab(int index) {
+    final pageState = PostListPage.pageKey.currentState;
+    if (pageState != null) {
+      pageState.jumpToPage(index);
+    } else {
+      ControllerStacksService.to.index = index;
+    }
+  }
 
   void _closeTab(int index) {
     final stacks = ControllerStacksService.to;
 
     stacks.removeStackAt(index);
-    PostListPage.pageKey.currentState!.jumpToPage(stacks.index);
+    _jumpToTab(stacks.index);
   }
 
   @override
@@ -117,130 +133,130 @@ class TabList extends StatelessWidget {
     final textStyle =
         theme.textTheme.bodyMedium?.apply(color: AppTheme.textColor);
 
-    return Center(
-      child: Obx(
-        () {
-          final count = stacks.length;
+    final Widget list = Obx(
+      () {
+        final count = stacks.length;
 
-          return ListView.separated(
-            key: const PageStorageKey<String>('tabList'),
-            shrinkWrap: true,
-            padding: EdgeInsets.zero,
-            itemCount: bottomPadding != null ? count + 1 : count,
-            itemBuilder: (context, index) => ListenBuilder(
-              listenable: Listenable.merge(
-                  [stacks.notifier, settings.dismissibleTabListenable]),
-              builder: (context, child) {
-                if (bottomPadding != null &&
-                    bottomPadding! > 0.0 &&
-                    index == count) {
-                  return SizedBox(height: bottomPadding);
-                }
-
-                final controller = PostListController.get(index);
-
-                Widget tab = Listener(
-                  onPointerDown: (event) {
-                    if (event.kind == PointerDeviceKind.mouse &&
-                        (event.buttons & kMiddleMouseButton) != 0 &&
-                        count > 1) {
-                      _closeTab(index);
-                    }
-                  },
-                  child: ListTile(
-                    key: !(settings.dismissibleTab && count > 1)
-                        ? ValueKey<int>(stacks.getKeyId(index))
-                        : null,
-                    onTap: () {
-                      PostListPage.pageKey.currentState!.jumpToPage(index);
-
-                      onTapEnd();
-                    },
-                    tileColor: index == stacks.index ? theme.focusColor : null,
-                    title: _TabTitle(controller),
-                    subtitle: controller.isThreadType
-                        ? Obx(() {
-                            final post =
-                                (controller as ThreadTypeController).mainPost;
-
-                            return post != null
-                                ? Content(
-                                    key: ValueKey<bool>(Get.isDarkMode),
-                                    post: post,
-                                    maxLines: 2,
-                                    displayImage: false,
-                                    textStyle: textStyle,
-                                  )
-                                : const SizedBox.shrink();
-                          })
-                        : null,
-                    trailing: (!settings.dismissibleTab && count > 1)
-                        ? IconButton(
-                            onPressed: () => _closeTab(index),
-                            icon: const Icon(Icons.close))
-                        : null,
-                  ),
-                );
-
-                if (settings.dismissibleTab && count > 1) {
-                  final isIconOnLeft = true.obs;
-
-                  tab = Dismissible(
-                    key: ValueKey<int>(stacks.getKeyId(index)),
-                    background: ColoredBox(
-                      color: theme.primaryColor,
-                      child: Obx(() => isIconOnLeft.value
-                          ? Padding(
-                              padding: const EdgeInsets.only(left: 20.0),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                child: Icon(
-                                  Icons.delete_outline,
-                                  color: theme.colorScheme.onPrimary,
-                                ),
-                              ),
-                            )
-                          : Padding(
-                              padding: const EdgeInsets.only(right: 20.0),
-                              child: Align(
-                                alignment: Alignment.centerRight,
-                                child: Icon(
-                                  Icons.delete_outline,
-                                  color: theme.colorScheme.onPrimary,
-                                ),
-                              ),
-                            )),
-                    ),
-                    onUpdate: (details) {
-                      if (details.direction == DismissDirection.startToEnd) {
-                        isIconOnLeft.value = true;
-                      } else if (details.direction ==
-                          DismissDirection.endToStart) {
-                        isIconOnLeft.value = false;
-                      }
-                    },
-                    onDismissed: (direction) => _closeTab(index),
-                    child: tab,
-                  );
-                }
-
-                return (SettingsService.shouldShowGuide && index == 0)
-                    ? TabListGuide(tab)
-                    : tab;
-              },
-            ),
-            separatorBuilder: (BuildContext context, int index) {
+        return ListView.separated(
+          key: const PageStorageKey<String>('tabList'),
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
+          itemCount: bottomPadding != null ? count + 1 : count,
+          itemBuilder: (context, index) => ListenBuilder(
+            listenable: Listenable.merge(
+                [stacks.notifier, settings.dismissibleTabListenable]),
+            builder: (context, child) {
               if (bottomPadding != null &&
                   bottomPadding! > 0.0 &&
-                  index == count - 1) {
-                return const SizedBox.shrink();
+                  index == count) {
+                return SizedBox(height: bottomPadding);
               }
 
-              return const Divider(height: 10.0, thickness: 1.0);
+              final controller = PostListController.get(index);
+
+              Widget tab = Listener(
+                onPointerDown: (event) {
+                  if (event.kind == PointerDeviceKind.mouse &&
+                      (event.buttons & kMiddleMouseButton) != 0 &&
+                      count > 1) {
+                    _closeTab(index);
+                  }
+                },
+                child: ListTile(
+                  key: !(settings.dismissibleTab && count > 1)
+                      ? ValueKey<int>(stacks.getKeyId(index))
+                      : null,
+                  onTap: () {
+                    _jumpToTab(index);
+
+                    onTapEnd();
+                  },
+                  tileColor: index == stacks.index ? theme.focusColor : null,
+                  title: _TabTitle(controller),
+                  subtitle: controller.isThreadType
+                      ? Obx(() {
+                          final post =
+                              (controller as ThreadTypeController).mainPost;
+
+                          return post != null
+                              ? Content(
+                                  key: ValueKey<bool>(Get.isDarkMode),
+                                  post: post,
+                                  maxLines: 2,
+                                  displayImage: false,
+                                  textStyle: textStyle,
+                                )
+                              : const SizedBox.shrink();
+                        })
+                      : null,
+                  trailing: (!settings.dismissibleTab && count > 1)
+                      ? IconButton(
+                          onPressed: () => _closeTab(index),
+                          icon: const Icon(Icons.close))
+                      : null,
+                ),
+              );
+
+              if (settings.dismissibleTab && count > 1) {
+                final isIconOnLeft = true.obs;
+
+                tab = Dismissible(
+                  key: ValueKey<int>(stacks.getKeyId(index)),
+                  background: ColoredBox(
+                    color: theme.primaryColor,
+                    child: Obx(() => isIconOnLeft.value
+                        ? Padding(
+                            padding: const EdgeInsets.only(left: 20.0),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Icon(
+                                Icons.delete_outline,
+                                color: theme.colorScheme.onPrimary,
+                              ),
+                            ),
+                          )
+                        : Padding(
+                            padding: const EdgeInsets.only(right: 20.0),
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Icon(
+                                Icons.delete_outline,
+                                color: theme.colorScheme.onPrimary,
+                              ),
+                            ),
+                          )),
+                  ),
+                  onUpdate: (details) {
+                    if (details.direction == DismissDirection.startToEnd) {
+                      isIconOnLeft.value = true;
+                    } else if (details.direction ==
+                        DismissDirection.endToStart) {
+                      isIconOnLeft.value = false;
+                    }
+                  },
+                  onDismissed: (direction) => _closeTab(index),
+                  child: tab,
+                );
+              }
+
+              return (SettingsService.shouldShowGuide && index == 0)
+                  ? TabListGuide(tab)
+                  : tab;
             },
-          );
-        },
-      ),
+          ),
+          separatorBuilder: (BuildContext context, int index) {
+            if (bottomPadding != null &&
+                bottomPadding! > 0.0 &&
+                index == count - 1) {
+              return const SizedBox.shrink();
+            }
+
+            return const Divider(height: 10.0, thickness: 1.0);
+          },
+        );
+      },
     );
+
+    return centerContent ? Center(child: list) : list;
   }
 }
