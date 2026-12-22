@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:xdnmb_api/xdnmb_api.dart';
 
 import '../data/models/controller.dart';
 import '../data/models/history.dart';
@@ -19,10 +21,14 @@ import '../utils/image.dart';
 import '../utils/navigation.dart';
 import '../utils/post.dart';
 import '../utils/regex.dart';
+import '../utils/text.dart';
 import '../utils/theme.dart';
 import '../utils/time.dart';
 import '../utils/toast.dart';
+import '../utils/url.dart';
+import 'anchored_popover.dart';
 import 'bilistview.dart';
+import 'desktop_interactions.dart';
 import 'dialog.dart';
 import 'listenable.dart';
 import 'list_tile.dart';
@@ -447,88 +453,138 @@ class _BrowseHistoryItemState extends State<_BrowseHistoryItem> {
         final browsePostId =
             _history.browsePostId ?? _history.onlyPoBrowsePostId;
 
-        return Obx(
-          () {
-            final visible = widget.browse.isVisible;
-            final isSplit = ControllerStacksService.to.isSplitViewActive.value;
-            final maxLines = settings.listCardMaxLinesRx(context);
-            return visible
-                ? PostCard(
-                    key: ValueKey<int>(_history.id),
-                    isSelected: isSplit &&
-                        ControllerStacksService.to.activeDetailThreadId() ==
-                            _history.id,
-                    child: PostInkWell(
-                      post: _history,
-                      poUserHash: _history.userHash,
-                      contentMaxLines: maxLines,
-                    onText: !(widget.search?.useWildcard ?? true)
-                        ? (context, text) => Regex.onSearchText(
-                            text: text, search: widget.search!)
-                        : null,
-                    showFullTime: false,
-                    showReplyCount: false,
-                    header: (textStyle) => PostHeader(children: [
-                      ListenBuilder(
-                        listenable: settings.showRelativeTimeListenable,
-                        builder: (context, child) => PostTime(
-                          isShowRelativeTime: settings.showRelativeTime,
-                          relativeTime: (context) => Text(
-                            '最后浏览时间：${time.relativeTime(_history.browseTime)}',
+        final stacks = ControllerStacksService.to;
+
+        return ListenBuilder(
+          listenable: stacks.notifier,
+          builder: (context, _) => Obx(
+            () {
+              final visible = widget.browse.isVisible;
+              final isSplit = stacks.isSplitViewActive.value;
+              final maxLines = settings.listCardMaxLinesRx(context);
+              return visible
+                  ? PostCard(
+                      key: ValueKey<int>(_history.id),
+                      isSelected: isSplit &&
+                          stacks.activeDetailThreadId() == _history.id,
+                      child: PostInkWell(
+                        post: _history,
+                        poUserHash: _history.userHash,
+                        contentMaxLines: maxLines,
+                      onText: !(widget.search?.useWildcard ?? true)
+                          ? (context, text) => Regex.onSearchText(
+                              text: text, search: widget.search!)
+                          : null,
+                      showFullTime: false,
+                      showReplyCount: false,
+                      header: (textStyle) => PostHeader(children: [
+                        ListenBuilder(
+                          listenable: settings.showRelativeTimeListenable,
+                          builder: (context, child) => PostTime(
+                            isShowRelativeTime: settings.showRelativeTime,
+                            relativeTime: (context) => Text(
+                              '最后浏览时间：${time.relativeTime(_history.browseTime)}',
+                              style: AppTheme.postHeaderTextStyle,
+                              strutStyle: AppTheme.postHeaderStrutStyle,
+                            ),
+                            absoluteTime: Text(
+                              '最后浏览时间：${fullFormatTime(_history.browseTime)}',
+                              style: AppTheme.postHeaderTextStyle,
+                              strutStyle: AppTheme.postHeaderStrutStyle,
+                            ),
+                          ),
+                        ),
+                        if (browsePage != null && browsePostId != null)
+                          // autocorrect: false
+                          Text(
+                            '浏览到：第$browsePage页 ${browsePostId.toPostNumber()}',
                             style: AppTheme.postHeaderTextStyle,
                             strutStyle: AppTheme.postHeaderStrutStyle,
                           ),
-                          absoluteTime: Text(
-                            '最后浏览时间：${fullFormatTime(_history.browseTime)}',
-                            style: AppTheme.postHeaderTextStyle,
-                            strutStyle: AppTheme.postHeaderStrutStyle,
-                          ),
-                        ),
-                      ),
-                      if (browsePage != null && browsePostId != null)
-                        // autocorrect: false
-                        Text(
-                          '浏览到：第$browsePage页 ${browsePostId.toPostNumber()}',
-                          style: AppTheme.postHeaderTextStyle,
-                          strutStyle: AppTheme.postHeaderStrutStyle,
-                        ),
-                      // autocorrect: true
-                    ]),
-                    onTap: (post) {
-                      if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                        // autocorrect: true
+                      ]),
+                      onTap: (post) {
+                        if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                          openNewTabBackground(
+                            ThreadController(id: post.id, page: 1, mainPost: post),
+                          );
+                          showToast('已在新标签页后台打开 ${post.toPostNumber()}');
+                          return;
+                        }
+                        AppRoutes.toThread(
+                          mainPostId: post.id,
+                          mainPost: post,
+                          fromList: true,
+                        );
+                      },
+                      onMiddleTap: (post) {
                         openNewTabBackground(
                           ThreadController(id: post.id, page: 1, mainPost: post),
                         );
                         showToast('已在新标签页后台打开 ${post.toPostNumber()}');
-                        return;
-                      }
-                      AppRoutes.toThread(
-                        mainPostId: post.id,
-                        mainPost: post,
-                        fromList: true,
-                      );
-                    },
-                    onMiddleTap: (post) {
-                      openNewTabBackground(
-                        ThreadController(id: post.id, page: 1, mainPost: post),
-                      );
-                      showToast('已在新标签页后台打开 ${post.toPostNumber()}');
-                    },
-                    onLongPress: (post) => postListDialog(SavedPostDialog(
-                      post: post,
-                      mainPostId: post.id,
-                      confirmDelete: false,
-                      onDelete: () async {
-                        await BrowseDataHistory.deleteBrowseData(post.id);
-                        widget.decreaseCount();
-                        showToast('删除 ${post.toPostNumber()} 的浏览记录');
-                        widget.browse.isVisible = false;
                       },
-                    )),
-                  ),
-                )
-              : const SizedBox.shrink();
-          },
+                      hoverActions: [
+                        HoverQuickAction(
+                          icon: Icons.open_in_new,
+                          tooltip: '新标签页后台打开 (中键 / Ctrl+点击)',
+                          onTap: () {
+                            openNewTabBackground(
+                              ThreadController(
+                                id: _history.id,
+                                page: 1,
+                                mainPost: _history,
+                              ),
+                            );
+                            showToast(
+                                '已在新标签页后台打开 ${_history.toPostNumber()}');
+                          },
+                        ),
+                        HoverQuickAction(
+                          icon: Icons.tag,
+                          tooltip: '复制串号引用',
+                          onTap: () async {
+                            await Clipboard.setData(ClipboardData(
+                                text: _history.id.toPostReference()));
+                            showToast('已复制 ${_history.id.toPostReference()}');
+                          },
+                        ),
+                        HoverQuickAction(
+                          icon: Icons.label_outline,
+                          tooltip: '添加标签',
+                          onTap: () => postListDialog(
+                              AddOrReplacePostTagDialog(post: _history)),
+                        ),
+                      ],
+                      onSecondaryTapUp: (post, pos) =>
+                          _showHistoryPostContextMenu(
+                        context: context,
+                        globalPosition: pos,
+                        post: post,
+                        mainPostId: post.id,
+                        confirmDelete: false,
+                        onDelete: () async {
+                          await BrowseDataHistory.deleteBrowseData(post.id);
+                          widget.decreaseCount();
+                          showToast('删除 ${post.toPostNumber()} 的浏览记录');
+                          widget.browse.isVisible = false;
+                        },
+                      ),
+                      onLongPress: (post) => postListDialog(SavedPostDialog(
+                        post: post,
+                        mainPostId: post.id,
+                        confirmDelete: false,
+                        onDelete: () async {
+                          await BrowseDataHistory.deleteBrowseData(post.id);
+                          widget.decreaseCount();
+                          showToast('删除 ${post.toPostNumber()} 的浏览记录');
+                          widget.browse.isVisible = false;
+                        },
+                      )),
+                    ),
+                  )
+                : const SizedBox.shrink();
+            },
+          ),
         );
       },
     );
@@ -672,79 +728,143 @@ class _PostHistoryItemState extends State<_PostHistoryItem> {
                 '获取串 ${_post.postId?.toPostNumber()} 的引用出错：${snapshot.error}');
           }
 
-          return Obx(
-            () {
-              final visible = widget.mainPost.isVisible;
-              final isSplit =
-                  ControllerStacksService.to.isSplitViewActive.value;
-              final maxLines =
-                  SettingsService.to.listCardMaxLinesRx(context);
-              return visible
-                  ? PostCard(
-                      key: ValueKey<int>(_post.id),
-                      isSelected: _post.hasPostId &&
-                          isSplit &&
-                          ControllerStacksService.to.activeDetailThreadId() ==
-                              _post.postId,
-                      child: PostInkWell(
-                        post: _post.toPost(),
-                        poUserHash: _post.userHash,
-                        contentMaxLines: maxLines,
-                      onText: !(widget.search?.useWildcard ?? true)
-                          ? (context, text) => Regex.onSearchText(
-                              text: text, search: widget.search!)
-                          : null,
-                      showPostId: _post.hasPostId,
-                      showReplyCount: false,
-                      onTap: _post.hasPostId
-                          ? (post) {
-                              if (post.isNormalPost) {
-                                if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+          final stacks = ControllerStacksService.to;
+
+          return ListenBuilder(
+            listenable: stacks.notifier,
+            builder: (context, _) => Obx(
+              () {
+                final visible = widget.mainPost.isVisible;
+                final isSplit = stacks.isSplitViewActive.value;
+                final maxLines =
+                    SettingsService.to.listCardMaxLinesRx(context);
+                final postBase = _post.toPost();
+                return visible
+                    ? PostCard(
+                        key: ValueKey<int>(_post.id),
+                        isSelected: _post.hasPostId &&
+                            isSplit &&
+                            stacks.activeDetailThreadId() == _post.postId,
+                        child: PostInkWell(
+                          post: postBase,
+                          poUserHash: _post.userHash,
+                          contentMaxLines: maxLines,
+                        onText: !(widget.search?.useWildcard ?? true)
+                            ? (context, text) => Regex.onSearchText(
+                                text: text, search: widget.search!)
+                            : null,
+                        showPostId: _post.hasPostId,
+                        showReplyCount: false,
+                        onTap: _post.hasPostId
+                            ? (post) {
+                                if (post.isNormalPost) {
+                                  if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                                    openNewTabBackground(ThreadController(
+                                      id: post.id,
+                                      page: 1,
+                                      mainPost: post,
+                                    ));
+                                    showToast(
+                                        '已在新标签页后台打开 ${post.toPostNumber()}');
+                                    return;
+                                  }
+                                  AppRoutes.toThread(
+                                    mainPostId: post.id,
+                                    mainPost: post,
+                                    fromList: true,
+                                  );
+                                }
+                              }
+                            : null,
+                        onMiddleTap: _post.hasPostId
+                            ? (post) {
+                                if (post.isNormalPost) {
                                   openNewTabBackground(ThreadController(
                                     id: post.id,
                                     page: 1,
                                     mainPost: post,
                                   ));
-                                  showToast(
-                                      '已在新标签页后台打开 ${post.toPostNumber()}');
-                                  return;
+                                  showToast('已在新标签页后台打开 ${post.toPostNumber()}');
                                 }
-                                AppRoutes.toThread(
-                                  mainPostId: post.id,
-                                  mainPost: post,
-                                  fromList: true,
-                                );
                               }
-                            }
-                          : null,
-                      onMiddleTap: _post.hasPostId
-                          ? (post) {
-                              if (post.isNormalPost) {
+                            : null,
+                        hoverActions: [
+                          if (_post.hasPostId && postBase.isNormalPost)
+                            HoverQuickAction(
+                              icon: Icons.open_in_new,
+                              tooltip: '新标签页后台打开 (中键 / Ctrl+点击)',
+                              onTap: () {
                                 openNewTabBackground(ThreadController(
-                                  id: post.id,
+                                  id: postBase.id,
                                   page: 1,
-                                  mainPost: post,
+                                  mainPost: postBase,
                                 ));
-                                showToast('已在新标签页后台打开 ${post.toPostNumber()}');
-                              }
-                            }
-                          : null,
-                      onLongPress: (post) => postListDialog(SavedPostDialog(
-                        post: post,
-                        mainPostId: post.postId,
-                        onDelete: () async {
-                          await PostHistory.deletePostData(_post.id);
-                          widget.decreaseCount();
-                          showToast(_post.hasPostId
-                              ? '删除主题 ${_post.postId?.toPostNumber()} 的记录'
-                              : '删除主题记录');
-                          widget.mainPost.isVisible = false;
-                        },
-                      )),
-                    ),
-                  )
-                : const SizedBox.shrink();
-            },
+                                showToast(
+                                    '已在新标签页后台打开 ${postBase.toPostNumber()}');
+                              },
+                            ),
+                          if (_post.hasPostId && postBase.isNormalPost)
+                            HoverQuickAction(
+                              icon: Icons.tag,
+                              tooltip: '复制串号引用',
+                              onTap: () async {
+                                await Clipboard.setData(ClipboardData(
+                                    text: postBase.id.toPostReference()));
+                                showToast(
+                                    '已复制 ${postBase.id.toPostReference()}');
+                              },
+                            )
+                          else
+                            HoverQuickAction(
+                              icon: Icons.copy_outlined,
+                              tooltip: '复制串的内容',
+                              onTap: () async {
+                                await Clipboard.setData(ClipboardData(
+                                    text: htmlToPlainText(
+                                        context, postBase.content)));
+                                showToast('已复制串的内容');
+                              },
+                            ),
+                          HoverQuickAction(
+                            icon: Icons.label_outline,
+                            tooltip: '添加标签',
+                            onTap: () => postListDialog(
+                                AddOrReplacePostTagDialog(post: postBase)),
+                          ),
+                        ],
+                        onSecondaryTapUp: (post, pos) =>
+                            _showHistoryPostContextMenu(
+                          context: context,
+                          globalPosition: pos,
+                          post: post,
+                          mainPostId: post.postId,
+                          confirmDelete: true,
+                          onDelete: () async {
+                            await PostHistory.deletePostData(_post.id);
+                            widget.decreaseCount();
+                            showToast(_post.hasPostId
+                                ? '删除主题 ${_post.postId?.toPostNumber()} 的记录'
+                                : '删除主题记录');
+                            widget.mainPost.isVisible = false;
+                          },
+                        ),
+                        onLongPress: (post) => postListDialog(SavedPostDialog(
+                          post: post,
+                          mainPostId: post.postId,
+                          onDelete: () async {
+                            await PostHistory.deletePostData(_post.id);
+                            widget.decreaseCount();
+                            showToast(_post.hasPostId
+                                ? '删除主题 ${_post.postId?.toPostNumber()} 的记录'
+                                : '删除主题记录');
+                            widget.mainPost.isVisible = false;
+                          },
+                        )),
+                      ),
+                    )
+                  : const SizedBox.shrink();
+              },
+            ),
           );
         },
       );
@@ -887,38 +1007,63 @@ class _ReplyHistoryItemState extends State<_ReplyHistoryItem> {
                 '获取串 ${_reply.postId?.toPostNumber()} 的引用出错：${snapshot.error}');
           }
 
-          return Obx(
-            () {
-              final visible = widget.reply.isVisible;
-              final maxLines =
-                  SettingsService.to.listCardMaxLinesRx(context);
-              return visible
-                  ? PostCard(
-                      key: ValueKey<int>(_reply.id),
-                      child: PostInkWell(
-                        post: _reply.toPost(),
-                        contentMaxLines: maxLines,
-                      onText: !(widget.search?.useWildcard ?? true)
-                          ? (context, text) => Regex.onSearchText(
-                              text: text, search: widget.search!)
-                          : null,
-                      showPostId: _reply.hasPostId,
-                      showReplyCount: false,
-                      header: (textStyle) => PostHeader(children: [
-                        Text(
-                          '主串：${_reply.mainPostId.toPostNumber()}',
-                          style: AppTheme.postHeaderTextStyle,
-                          strutStyle: AppTheme.postHeaderStrutStyle,
-                        ),
-                        if (_reply.page != null)
+          final stacks = ControllerStacksService.to;
+
+          return ListenBuilder(
+            listenable: stacks.notifier,
+            builder: (context, _) => Obx(
+              () {
+                final visible = widget.reply.isVisible;
+                final isSplit = stacks.isSplitViewActive.value;
+                final maxLines =
+                    SettingsService.to.listCardMaxLinesRx(context);
+                final postBase = _reply.toPost();
+                return visible
+                    ? PostCard(
+                        key: ValueKey<int>(_reply.id),
+                        isSelected: isSplit &&
+                            stacks.activeDetailThreadId() == _reply.mainPostId,
+                        child: PostInkWell(
+                          post: postBase,
+                          contentMaxLines: maxLines,
+                        onText: !(widget.search?.useWildcard ?? true)
+                            ? (context, text) => Regex.onSearchText(
+                                text: text, search: widget.search!)
+                            : null,
+                        showPostId: _reply.hasPostId,
+                        showReplyCount: false,
+                        header: (textStyle) => PostHeader(children: [
                           Text(
-                            '第 ${_reply.page} 页',
+                            '主串：${_reply.mainPostId.toPostNumber()}',
                             style: AppTheme.postHeaderTextStyle,
                             strutStyle: AppTheme.postHeaderStrutStyle,
                           ),
-                      ]),
-                      onTap: (post) {
-                        if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                          if (_reply.page != null)
+                            Text(
+                              '第 ${_reply.page} 页',
+                              style: AppTheme.postHeaderTextStyle,
+                              strutStyle: AppTheme.postHeaderStrutStyle,
+                            ),
+                        ]),
+                        onTap: (post) {
+                          if (DesktopInteractionHub.isCtrlOrMetaPressed()) {
+                            openNewTabBackground(ThreadController(
+                              id: _reply.mainPostId,
+                              page: _reply.page ?? 1,
+                              jumpToId: _reply.isComplete ? _reply.postId : null,
+                            ));
+                            showToast(
+                              '已在新标签页后台打开 ${_reply.mainPostId.toPostNumber()}',
+                            );
+                            return;
+                          }
+                          AppRoutes.toThread(
+                              mainPostId: _reply.mainPostId,
+                              page: _reply.page ?? 1,
+                              jumpToId: _reply.isComplete ? _reply.postId : null,
+                              fromList: true);
+                        },
+                        onMiddleTap: (post) {
                           openNewTabBackground(ThreadController(
                             id: _reply.mainPostId,
                             page: _reply.page ?? 1,
@@ -927,41 +1072,78 @@ class _ReplyHistoryItemState extends State<_ReplyHistoryItem> {
                           showToast(
                             '已在新标签页后台打开 ${_reply.mainPostId.toPostNumber()}',
                           );
-                          return;
-                        }
-                        AppRoutes.toThread(
-                            mainPostId: _reply.mainPostId,
-                            page: _reply.page ?? 1,
-                            jumpToId: _reply.isComplete ? _reply.postId : null,
-                            fromList: true);
-                      },
-                      onMiddleTap: (post) {
-                        openNewTabBackground(ThreadController(
-                          id: _reply.mainPostId,
-                          page: _reply.page ?? 1,
-                          jumpToId: _reply.isComplete ? _reply.postId : null,
-                        ));
-                        showToast(
-                          '已在新标签页后台打开 ${_reply.mainPostId.toPostNumber()}',
-                        );
-                      },
-                      onLongPress: (post) => postListDialog(SavedPostDialog(
-                        post: post,
-                        mainPostId: _reply.mainPostId,
-                        page: _reply.page,
-                        onDelete: () async {
-                          await ReplyHistory.deleteReplyData(_reply.id);
-                          widget.decreaseCount();
-                          showToast(_reply.hasPostId
-                              ? '删除回复 ${_reply.postId?.toPostNumber()} 的记录'
-                              : '删除回复记录');
-                          widget.reply.isVisible = false;
                         },
-                      )),
-                    ),
-                  )
-                : const SizedBox.shrink();
-            },
+                        hoverActions: [
+                          HoverQuickAction(
+                            icon: Icons.open_in_new,
+                            tooltip: '新标签页后台打开主串 (中键 / Ctrl+点击)',
+                            onTap: () {
+                              openNewTabBackground(ThreadController(
+                                id: _reply.mainPostId,
+                                page: _reply.page ?? 1,
+                                jumpToId:
+                                    _reply.isComplete ? _reply.postId : null,
+                              ));
+                              showToast(
+                                '已在新标签页后台打开 ${_reply.mainPostId.toPostNumber()}',
+                              );
+                            },
+                          ),
+                          HoverQuickAction(
+                            icon: Icons.tag,
+                            tooltip: '复制串号引用',
+                            onTap: () async {
+                              final targetId = _reply.hasPostId
+                                  ? _reply.postId!
+                                  : _reply.mainPostId;
+                              await Clipboard.setData(ClipboardData(
+                                  text: targetId.toPostReference()));
+                              showToast('已复制 ${targetId.toPostReference()}');
+                            },
+                          ),
+                          HoverQuickAction(
+                            icon: Icons.label_outline,
+                            tooltip: '添加标签',
+                            onTap: () => postListDialog(
+                                AddOrReplacePostTagDialog(post: postBase)),
+                          ),
+                        ],
+                        onSecondaryTapUp: (post, pos) =>
+                            _showHistoryPostContextMenu(
+                          context: context,
+                          globalPosition: pos,
+                          post: post,
+                          mainPostId: _reply.mainPostId,
+                          page: _reply.page,
+                          jumpToId: _reply.isComplete ? _reply.postId : null,
+                          confirmDelete: true,
+                          onDelete: () async {
+                            await ReplyHistory.deleteReplyData(_reply.id);
+                            widget.decreaseCount();
+                            showToast(_reply.hasPostId
+                                ? '删除回复 ${_reply.postId?.toPostNumber()} 的记录'
+                                : '删除回复记录');
+                            widget.reply.isVisible = false;
+                          },
+                        ),
+                        onLongPress: (post) => postListDialog(SavedPostDialog(
+                          post: post,
+                          mainPostId: _reply.mainPostId,
+                          page: _reply.page,
+                          onDelete: () async {
+                            await ReplyHistory.deleteReplyData(_reply.id);
+                            widget.decreaseCount();
+                            showToast(_reply.hasPostId
+                                ? '删除回复 ${_reply.postId?.toPostNumber()} 的记录'
+                                : '删除回复记录');
+                            widget.reply.isVisible = false;
+                          },
+                        )),
+                      ),
+                    )
+                  : const SizedBox.shrink();
+              },
+            ),
           );
         },
       );
@@ -1054,7 +1236,8 @@ class HistoryBody extends StatefulWidget {
   State<HistoryBody> createState() => _HistoryBodyState();
 }
 
-class _HistoryBodyState extends State<HistoryBody> {
+class _HistoryBodyState extends State<HistoryBody>
+    with AutomaticKeepAliveClientMixin<HistoryBody> {
   late final PageController _pageController;
 
   late StreamSubscription<int> _pageIndexSubscription;
@@ -1063,9 +1246,12 @@ class _HistoryBodyState extends State<HistoryBody> {
 
   late final int _initialIndex;
 
-  late final List<PostListScrollController> _scrollControllerList;
+  late List<PostListScrollController> _scrollControllerList;
 
   HistoryController get _controller => widget.controller;
+
+  @override
+  bool get wantKeepAlive => true;
 
   void _updateIndex() {
     final page = _pageController.page;
@@ -1120,13 +1306,22 @@ class _HistoryBodyState extends State<HistoryBody> {
 
     if (widget.controller != oldWidget.controller) {
       _pageIndexSubscription.cancel();
-      _pageIndexSubscription =
-          widget.controller._pageIndex.listen(_onPageIndex);
       _dateRangeSubscription.cancel();
-      _dateRangeSubscription = widget.controller._dateRange.listen(_trySave);
-      oldWidget.controller.scrollController = null;
+      if (_scrollControllerList.contains(oldWidget.controller.scrollController)) {
+        oldWidget.controller.scrollController = null;
+      }
+      for (final scrollController in _scrollControllerList) {
+        scrollController.dispose();
+      }
+      _scrollControllerList = List.generate(
+          _historyPageCount,
+          (index) =>
+              PostListScrollController.fromPostListController(widget.controller));
       widget.controller.scrollController =
           _scrollControllerList[widget.controller.pageIndex];
+      _pageIndexSubscription =
+          widget.controller._pageIndex.listen(_onPageIndex);
+      _dateRangeSubscription = widget.controller._dateRange.listen(_trySave);
     }
   }
 
@@ -1136,7 +1331,9 @@ class _HistoryBodyState extends State<HistoryBody> {
     _dateRangeSubscription.cancel();
     _pageController.removeListener(_updateIndex);
     _pageController.dispose();
-    _controller.scrollController = null;
+    if (_scrollControllerList.contains(_controller.scrollController)) {
+      _controller.scrollController = null;
+    }
     for (final scrollController in _scrollControllerList) {
       scrollController.dispose();
     }
@@ -1145,7 +1342,10 @@ class _HistoryBodyState extends State<HistoryBody> {
   }
 
   @override
-  Widget build(BuildContext context) => PostListWithTabBarOrHeader(
+  Widget build(BuildContext context) {
+    super.build(context);
+
+    return PostListWithTabBarOrHeader(
         controller: _controller,
         tabBarHeight: () => PageViewTabBar.height,
         tabBar: PageViewTabBar(
@@ -1200,4 +1400,135 @@ class _HistoryBodyState extends State<HistoryBody> {
           },
         ),
       );
+  }
+}
+
+void _showHistoryPostContextMenu({
+  required BuildContext context,
+  required Offset globalPosition,
+  required PostBase post,
+  int? mainPostId,
+  int? page,
+  int? jumpToId,
+  required bool confirmDelete,
+  required Future<void> Function() onDelete,
+}) {
+  final bool hasPostId = post.isNormalPost;
+  final bool hasMainPostId = mainPostId != null;
+  final bool isMainPost = hasPostId && hasMainPostId && post.id == mainPostId;
+  final bool hasNonMainPostId = !isMainPost && hasPostId;
+  final int? effectiveJumpId =
+      jumpToId ?? ((hasNonMainPostId && page != null) ? post.id : null);
+
+  showCursorContextMenu(
+    context: context,
+    globalPosition: globalPosition,
+    header: hasPostId
+        ? post.toPostNumber()
+        : (hasMainPostId ? mainPostId.toPostNumber() : null),
+    items: [
+      if (hasMainPostId)
+        CursorContextMenuItem(
+          icon: Icons.tab_outlined,
+          label: isMainPost ? '在新标签页打开' : '在新标签页打开主串',
+          onTap: () {
+            openNewTab(ThreadController(
+              id: mainPostId,
+              page: page ?? 1,
+              mainPost: isMainPost ? post : null,
+              jumpToId: effectiveJumpId,
+            ));
+            showToast('已在新标签页打开 ${mainPostId.toPostNumber()}');
+          },
+        ),
+      if (hasMainPostId)
+        CursorContextMenuItem(
+          icon: Icons.open_in_new,
+          label: isMainPost ? '在新标签页后台打开' : '在新标签页后台打开主串',
+          onTap: () {
+            openNewTabBackground(ThreadController(
+              id: mainPostId,
+              page: page ?? 1,
+              mainPost: isMainPost ? post : null,
+              jumpToId: effectiveJumpId,
+            ));
+            showToast('已在新标签页后台打开 ${mainPostId.toPostNumber()}');
+          },
+        ),
+      CursorContextMenuItem(
+        icon: Icons.label_outline,
+        label: '添加标签',
+        dividerBefore: hasMainPostId,
+        onTap: () => postListDialog(AddOrReplacePostTagDialog(post: post)),
+      ),
+      if (hasPostId)
+        CursorContextMenuItem(
+          icon: Icons.format_quote,
+          label: '复制串号引用',
+          dividerBefore: true,
+          onTap: () async {
+            await Clipboard.setData(
+                ClipboardData(text: post.id.toPostReference()));
+            showToast('已复制 ${post.id.toPostReference()}');
+          },
+        ),
+      if (!isMainPost && hasMainPostId)
+        CursorContextMenuItem(
+          icon: Icons.format_quote,
+          label: '复制主串串号引用',
+          dividerBefore: !hasPostId,
+          onTap: () async {
+            await Clipboard.setData(
+                ClipboardData(text: mainPostId.toPostReference()));
+            showToast('已复制 ${mainPostId.toPostReference()}');
+          },
+        ),
+      CursorContextMenuItem(
+        icon: Icons.copy_outlined,
+        label: '复制串的内容',
+        onTap: () async {
+          await Clipboard.setData(
+              ClipboardData(text: htmlToPlainText(context, post.content)));
+          showToast(hasPostId
+              ? '已复制串 ${post.toPostNumber()} 的内容'
+              : '已复制串的内容');
+        },
+      ),
+      if (hasMainPostId)
+        CursorContextMenuItem(
+          icon: Icons.share_outlined,
+          label: '复制分享链接',
+          onTap: () async {
+            await Clipboard.setData(ClipboardData(
+              text: Urls.threadUrl(
+                mainPostId: mainPostId,
+                page: page != 1 ? page : null,
+                postId: hasNonMainPostId ? post.id : null,
+              ),
+            ));
+            showToast('已复制串 ${mainPostId.toPostNumber()} 链接');
+          },
+        ),
+      CursorContextMenuItem(
+        icon: Icons.delete_outline,
+        label: '删除',
+        isDestructive: true,
+        dividerBefore: true,
+        onTap: () async {
+          if (confirmDelete) {
+            final result = await postListDialog<bool>(ConfirmCancelDialog(
+              content: '确定删除？',
+              onConfirm: () => postListBack<bool>(result: true),
+              onCancel: () => postListBack<bool>(result: false),
+            ));
+            if (result ?? false) {
+              await onDelete();
+            }
+          } else {
+            await onDelete();
+          }
+        },
+      ),
+    ],
+  );
 }

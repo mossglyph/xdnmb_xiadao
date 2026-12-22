@@ -23,6 +23,7 @@ import 'desktop_interactions.dart';
 import 'dialog.dart';
 import 'forum_name.dart';
 import 'listenable.dart';
+import 'post_list_scope.dart';
 import 'scroll.dart';
 import 'tag.dart';
 import 'time.dart';
@@ -78,8 +79,13 @@ class _PostUser extends StatelessWidget {
           style = style.merge(const TextStyle(fontWeight: FontWeight.bold));
         }
 
-        Widget cookie = htmlToRichText(context, userHash,
-            textStyle: style, strutStyle: style.sameHeightStrutStyle);
+        Widget cookie = RichText(
+          text: htmlToTextSpan(context, userHash, textStyle: style),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+          strutStyle: style.sameHeightStrutStyle,
+        );
 
         if (showPoTag && isPo && settings.showPoCookieTag) {
           final tagStyle =
@@ -88,13 +94,15 @@ class _PostUser extends StatelessWidget {
           cookie = Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Tag(
-                text: 'Po',
-                textStyle: tagStyle,
-                strutStyle: tagStyle.sameHeightStrutStyle,
+              Flexible(
+                child: Tag(
+                  text: 'Po',
+                  textStyle: tagStyle,
+                  strutStyle: tagStyle.sameHeightStrutStyle,
+                ),
               ),
               const SizedBox(width: 3.0),
-              cookie,
+              Flexible(flex: 2, child: cookie),
             ],
           );
         }
@@ -105,11 +113,13 @@ class _PostUser extends StatelessWidget {
         return note != null
             ? Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   cookie,
                   Text(
                     note,
                     maxLines: 1,
+                    softWrap: false,
                     overflow: TextOverflow.ellipsis,
                     style: style,
                     strutStyle: style.sameHeightStrutStyle,
@@ -170,6 +180,9 @@ class _PostTimeState extends State<_PostTime> {
         isShowRelativeTime: settings.showRelativeTime,
         relativeTime: (context) => Text(
           time.relativeTime(widget.postTime),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: textStyle,
           strutStyle: strutStyle,
         ),
@@ -177,6 +190,9 @@ class _PostTimeState extends State<_PostTime> {
           widget.showFullTime
               ? fullFormatTime(widget.postTime)
               : formatTime(widget.postTime),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: textStyle,
           strutStyle: strutStyle,
         ),
@@ -205,6 +221,9 @@ class _PostId extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Text(postId.toPostNumber(),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.ellipsis,
         style: textStyle ?? AppTheme.postHeaderTextStyle,
         strutStyle: textStyle != null
             ? StrutStyle.fromTextStyle(textStyle!)
@@ -253,12 +272,17 @@ class _PostReplyCount extends StatelessWidget {
               size: style.fontSize != null ? (style.fontSize! + 2.0) : 16.0,
               color: AppTheme.headerColor,
             )),
-        Text(
-          '$replyCount',
-          style: style,
-          strutStyle: textStyle != null
-              ? StrutStyle.fromTextStyle(textStyle!)
-              : AppTheme.postHeaderStrutStyle,
+        Flexible(
+          child: Text(
+            '$replyCount',
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+            strutStyle: textStyle != null
+                ? StrutStyle.fromTextStyle(textStyle!)
+                : AppTheme.postHeaderStrutStyle,
+          ),
         ),
       ],
     );
@@ -728,6 +752,7 @@ class PostContent extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Flexible(
+                  flex: 2,
                   child: _PostUser(
                     userHash: post.userHash,
                     isAdmin: post.isAdmin,
@@ -737,6 +762,7 @@ class PostContent extends StatelessWidget {
                   ),
                 ),
                 Flexible(
+                  flex: 2,
                   child: _PostTime(
                     postTime: post.postTime,
                     showFullTime: showFullTime,
@@ -745,14 +771,18 @@ class PostContent extends StatelessWidget {
                   ),
                 ),
                 if (showPostId)
-                  _PostId(
-                    postId: post.id,
-                    longPressPostIdToCopy: longPressPostIdToCopy,
-                    onTapPostId: onTapPostId,
-                    textStyle: headerTextStyle,
+                  Flexible(
+                    flex: 2,
+                    child: _PostId(
+                      postId: post.id,
+                      longPressPostIdToCopy: longPressPostIdToCopy,
+                      onTapPostId: onTapPostId,
+                      textStyle: headerTextStyle,
+                    ),
                   ),
                 if (showForumName && forumId != null)
                   Flexible(
+                    flex: 2,
                     child: ForumName(
                       forumId: forumId,
                       maxLines: 1,
@@ -761,11 +791,14 @@ class PostContent extends StatelessWidget {
                     ),
                   ),
                 if (showReplyCount && replyCount != null)
-                  _PostReplyCount(
-                    replyCount: replyCount,
-                    textStyle: headerTextStyle,
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 68.0),
+                    child: _PostReplyCount(
+                      replyCount: replyCount,
+                      textStyle: headerTextStyle,
+                    ),
                   ),
-              ],
+              ].withSpaceBetween(width: 6.0),
             ),
           ),
           if (post.title.isNotEmpty && post.title != '无标题')
@@ -907,32 +940,210 @@ class PostInkWell extends StatelessWidget {
     );
 
     if (onMiddleTap != null) {
-      result = Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (event) {
-          if (event.kind == PointerDeviceKind.mouse &&
-              (event.buttons & kMiddleMouseButton) != 0) {
-            MiddleClickCoordinator.beginLinkTargetPress();
-          }
-        },
-        onPointerUp: (event) {
-          if (event.kind == PointerDeviceKind.mouse &&
-              MiddleClickCoordinator.completeLinkTargetPress()) {
-            onMiddleTap!(post);
-          }
-        },
+      result = PostMiddleClickListener(
+        onMiddleTap: () => onMiddleTap!(post),
         child: result,
       );
     }
 
     if (hoverActions != null && hoverActions!.isNotEmpty) {
-      result = PostHoverActionOverlay(
-        actions: hoverActions!,
-        child: result,
-      );
+      result = WaterfallGridScope.isWaterfallOf(context)
+          ? _WaterfallHoverActionOverlay(
+              actions: hoverActions!,
+              child: result,
+            )
+          : PostHoverActionOverlay(
+              actions: hoverActions!,
+              child: result,
+            );
     }
 
     return result;
+  }
+}
+
+/// 严格追踪中键指针 ID、按下坐标与取消事件的中键点击监听器：
+/// 避免不可滚动列表拖动误触发新标签、按住中键时误松开左键触发、或手势取消后 coordinator 锁死。
+class PostMiddleClickListener extends StatefulWidget {
+  final VoidCallback onMiddleTap;
+  final Widget child;
+
+  const PostMiddleClickListener({
+    super.key,
+    required this.onMiddleTap,
+    required this.child,
+  });
+
+  @override
+  State<PostMiddleClickListener> createState() =>
+      _PostMiddleClickListenerState();
+}
+
+class _PostMiddleClickListenerState extends State<PostMiddleClickListener> {
+  static const double _maxTapMoveDistance = 8.0;
+
+  int? _activePointer;
+  Offset? _pressPosition;
+  bool _invalidated = false;
+
+  void _clearAndReset() {
+    if (_activePointer != null) {
+      _activePointer = null;
+      _pressPosition = null;
+      _invalidated = false;
+      MiddleClickCoordinator.reset();
+    }
+  }
+
+  @override
+  void dispose() {
+    _clearAndReset();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (event) {
+          if (event.kind == PointerDeviceKind.mouse &&
+              event.buttons == kMiddleMouseButton &&
+              _activePointer == null) {
+            _activePointer = event.pointer;
+            _pressPosition = event.position;
+            _invalidated = false;
+            MiddleClickCoordinator.beginLinkTargetPress();
+          }
+        },
+        onPointerMove: (event) {
+          if (_activePointer != event.pointer) return;
+          if ((event.buttons & kMiddleMouseButton) == 0 ||
+              (event.buttons & ~kMiddleMouseButton) != 0) {
+            _invalidated = true;
+            return;
+          }
+          final pressPos = _pressPosition;
+          if (pressPos != null &&
+              (event.position - pressPos).distance >= _maxTapMoveDistance) {
+            _invalidated = true;
+          }
+        },
+        onPointerUp: (event) {
+          if (_activePointer != event.pointer) return;
+          final pressPos = _pressPosition;
+          final invalidated = _invalidated;
+          _activePointer = null;
+          _pressPosition = null;
+          _invalidated = false;
+
+          if (event.kind != PointerDeviceKind.mouse ||
+              invalidated ||
+              (pressPos != null &&
+                  (event.position - pressPos).distance >=
+                      _maxTapMoveDistance)) {
+            MiddleClickCoordinator.reset();
+            return;
+          }
+          if (MiddleClickCoordinator.completeLinkTargetPress()) {
+            widget.onMiddleTap();
+          }
+        },
+        onPointerCancel: (event) {
+          if (_activePointer == event.pointer) {
+            _clearAndReset();
+          }
+        },
+        child: widget.child,
+      );
+}
+
+/// 瀑布流窄卡片专用悬停快捷操作胶囊：锚定右下角，避免遮挡右上角回复数与版块名。
+class _WaterfallHoverActionOverlay extends StatefulWidget {
+  final List<HoverQuickAction> actions;
+  final Widget child;
+
+  const _WaterfallHoverActionOverlay({
+    required this.actions,
+    required this.child,
+  });
+
+  @override
+  State<_WaterfallHoverActionOverlay> createState() =>
+      _WaterfallHoverActionOverlayState();
+}
+
+class _WaterfallHoverActionOverlayState
+    extends State<_WaterfallHoverActionOverlay> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.actions.isEmpty) return widget.child;
+
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+
+    return MouseRegion(
+      onEnter: (event) {
+        if (event.kind != PointerDeviceKind.mouse) return;
+        if (!SettingsService.isDesktopHoverEnabledSafe) return;
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (event) {
+        if (event.kind != PointerDeviceKind.mouse) return;
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: Stack(
+        children: [
+          widget.child,
+          if (_hovered)
+            Positioned(
+              bottom: 6.0,
+              right: 8.0,
+              child: Material(
+                elevation: 3.0,
+                shadowColor: Colors.black.withValues(alpha: 0.24),
+                borderRadius: BorderRadius.circular(16.0),
+                color: (isDark ? const Color(0xFF2B2F36) : Colors.white)
+                    .withValues(alpha: 0.95),
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16.0),
+                    border: Border.all(
+                      color: theme.dividerColor.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4.0,
+                    vertical: 2.0,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final action in widget.actions)
+                        Tooltip(
+                          message: action.tooltip,
+                          waitDuration: const Duration(milliseconds: 350),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12.0),
+                            onTap: action.onTap,
+                            child: Padding(
+                              padding: const EdgeInsets.all(5.0),
+                              child: Icon(
+                                action.icon,
+                                size: 15.0,
+                                color: theme.iconTheme.color,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -957,9 +1168,10 @@ class _PostCardState extends State<PostCard> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ShapeBorder? shape = widget.isSelected
+    final BorderRadius borderRadius = BorderRadius.circular(10.0);
+    final ShapeBorder shape = widget.isSelected
         ? RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12.0),
+            borderRadius: borderRadius,
             side: BorderSide(
               color: theme.colorScheme.primary,
               width: 1.5,
@@ -967,13 +1179,15 @@ class _PostCardState extends State<PostCard> {
           )
         : (_hovered
             ? RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12.0),
+                borderRadius: borderRadius,
                 side: BorderSide(
                   color: theme.colorScheme.primary.withValues(alpha: 0.42),
                   width: 1.0,
                 ),
               )
-            : null);
+            : RoundedRectangleBorder(
+                borderRadius: borderRadius,
+              ));
 
     return MouseRegion(
       onEnter: (event) {

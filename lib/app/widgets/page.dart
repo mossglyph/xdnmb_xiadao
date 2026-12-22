@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
+import '../data/services/forum.dart';
 import '../modules/post_list.dart';
+import '../utils/desktop_interaction.dart';
 import '../utils/extensions.dart';
 import '../utils/navigation.dart';
 import '../utils/responsive.dart';
@@ -182,6 +184,31 @@ class _JumpPageDialog extends StatelessWidget {
       );
 }
 
+/// 解析列表控制器对应的最大页数（供跳页弹窗、页码按钮与 `[`/`]` 翻页快捷键共用）
+int? maxPageForController(PostListController controller) {
+  if (controller is ThreadTypeController) {
+    return controller.mainPost?.maxPage;
+  }
+  if (controller is FeedController) {
+    return controller.maxPage;
+  }
+  if (controller.isForum) {
+    final id = controller.id;
+    if (id != null && Get.isRegistered<ForumListService>()) {
+      return ForumListService.to.maxPage(id);
+    }
+    return 100;
+  }
+  if (controller.isTimeline) {
+    final id = controller.id;
+    if (id != null && Get.isRegistered<ForumListService>()) {
+      return ForumListService.to.maxPage(id, isTimeline: true);
+    }
+    return 20;
+  }
+  return null;
+}
+
 /// 供全局快捷键（G / Ctrl+G）直接打开指定列表控制器的跳页弹窗
 Future<void> showJumpPageForController(PostListController controller) async {
   if (!(controller.isThreadType ||
@@ -189,25 +216,27 @@ Future<void> showJumpPageForController(PostListController controller) async {
       (controller.isFeed && (controller as FeedController).isFeedPage))) {
     return;
   }
-  int? maxPage;
-  if (controller is ThreadTypeController) {
-    maxPage = controller.mainPost?.maxPage;
-  } else if (controller is FeedController) {
-    maxPage = controller.maxPage;
-  }
+  final int? maxPage = maxPageForController(controller);
 
-  final int? page = await Get.dialog<int>(
-    Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320.0),
-        child: _JumpPageContent(
-          page: controller.page,
-          maxPage: maxPage,
-          onSubmit: (p) => Get.back<int>(result: p),
+  final hub = DesktopInteractionHub.instance;
+  hub.pushQuickEscapeDismiss();
+  final int? page;
+  try {
+    page = await Get.dialog<int>(
+      Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 320.0),
+          child: _JumpPageContent(
+            page: controller.page,
+            maxPage: maxPage,
+            onSubmit: (p) => Get.back<int>(result: p),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  } finally {
+    hub.popQuickEscapeDismiss();
+  }
   if (page != null) {
     controller.refreshPage(page);
   }
@@ -237,14 +266,10 @@ class _PageButtonState extends State<PageButton> {
       onPressed: () async {
         if (!isShowDialog) {
           isShowDialog = true;
+          final hub = DesktopInteractionHub.instance;
+          hub.pushQuickEscapeDismiss();
           try {
-            int? maxPage;
-            if (widget.controller is ThreadTypeController) {
-              maxPage =
-                  (widget.controller as ThreadTypeController).mainPost?.maxPage;
-            } else if (widget.controller is FeedController) {
-              maxPage = (widget.controller as FeedController).maxPage;
-            }
+            final int? maxPage = maxPageForController(widget.controller);
 
             final int? page;
             if (AppResponsive.isWide(context)) {
@@ -267,6 +292,7 @@ class _PageButtonState extends State<PageButton> {
               widget.controller.refreshPage(page);
             }
           } finally {
+            hub.popQuickEscapeDismiss();
             isShowDialog = false;
           }
         }

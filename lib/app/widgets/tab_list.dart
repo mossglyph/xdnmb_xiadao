@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -189,8 +190,12 @@ class TabList extends StatelessWidget {
                               : const SizedBox.shrink();
                         })
                       : null,
-                  trailing: (!settings.dismissibleTab && count > 1)
+                  trailing: ((kIsWeb ||
+                              GetPlatform.isDesktop ||
+                              !settings.dismissibleTab) &&
+                          count > 1)
                       ? IconButton(
+                          tooltip: '关闭标签页',
                           onPressed: () => _closeTab(index),
                           icon: const Icon(Icons.close))
                       : null,

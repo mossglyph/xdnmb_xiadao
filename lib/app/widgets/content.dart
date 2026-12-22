@@ -8,7 +8,6 @@ import 'package:html_to_text/html_to_text.dart';
 import 'package:xdnmb_api/xdnmb_api.dart' hide Image;
 
 import '../data/services/settings.dart';
-import '../routes/routes.dart';
 import '../utils/desktop_interaction.dart';
 import '../utils/extensions.dart';
 import '../utils/regex.dart';
@@ -20,16 +19,6 @@ import 'listenable.dart';
 
 Map<String, OnTagCallback> onHiddenTag(OnTagCallback onHiddenText) =>
     HashMap.fromEntries([MapEntry('h', onHiddenText)]);
-
-/// 解析内部引用链接 `/reference?postId=123456` 中的串号；非引用链接返回 null
-int? _tryParseReferencePostId(String link) {
-  final uri = Uri.tryParse(link);
-  if (uri == null || uri.host.isNotEmpty) return null;
-  if (uri.pathSegments.isEmpty || uri.pathSegments.first != PathNames.reference) {
-    return null;
-  }
-  return uri.queryParameters['postId'].tryParseInt();
-}
 
 class TextContent extends StatefulWidget {
   final String text;
@@ -149,7 +138,69 @@ class _ContentState extends State<Content> {
 
   final List<TapGestureRecognizer> _linkRecognizers = [];
 
+  static const double _middleClickMoveThreshold = 8.0;
+
+  int? _middlePointer;
+  Offset? _middleDownPosition;
+  String? _middleLink;
+  String? _middleSpanText;
+  BuildContext? _middleLinkContext;
+
   bool get _hasHiddenText => _text != null;
+
+  void _clearMiddleClickState() {
+    _middlePointer = null;
+    _middleDownPosition = null;
+    _middleLink = null;
+    _middleSpanText = null;
+    _middleLinkContext = null;
+  }
+
+  void _onMiddlePointerDownLink(
+    PointerDownEvent event,
+    BuildContext ctx,
+    String link,
+    String spanText,
+  ) {
+    _middlePointer = event.pointer;
+    _middleDownPosition = event.position;
+    _middleLink = link;
+    _middleSpanText = spanText;
+    _middleLinkContext = ctx;
+    MiddleClickCoordinator.beginLinkTargetPress();
+  }
+
+  void _onRichTextPointerUp(PointerUpEvent event) {
+    if (event.kind != PointerDeviceKind.mouse ||
+        _middlePointer == null ||
+        event.pointer != _middlePointer) {
+      return;
+    }
+    final downPos = _middleDownPosition;
+    final link = _middleLink;
+    final spanText = _middleSpanText;
+    final linkCtx = _middleLinkContext;
+    _clearMiddleClickState();
+    if (downPos == null || link == null || spanText == null || linkCtx == null) {
+      MiddleClickCoordinator.reset();
+      return;
+    }
+    final moved = (event.position - downPos).distance;
+    if (moved < _middleClickMoveThreshold &&
+        MiddleClickCoordinator.completeLinkTargetPress()) {
+      if (!linkCtx.mounted) return;
+      _handleLinkTap(linkCtx, link, spanText, true);
+    } else if (moved >= _middleClickMoveThreshold) {
+      MiddleClickCoordinator.reset();
+    }
+  }
+
+  void _onRichTextPointerCancel(PointerCancelEvent event) {
+    if (_middlePointer != null && event.pointer == _middlePointer) {
+      _clearMiddleClickState();
+      MiddleClickCoordinator.reset();
+    }
+  }
 
   void _refresh() {
     if (mounted) {
@@ -201,19 +252,29 @@ class _ContentState extends State<Content> {
       return TextSpan(text: spanText, style: spanStyle);
     }
 
-    TapGestureRecognizer? recognizer;
+    LinkTapGestureRecognizer? recognizer;
     if (widget.onTapLink != null) {
-      recognizer = TapGestureRecognizer()
-        ..onTap = () => _handleLinkTap(
-              ctx,
-              link,
-              spanText,
-              DesktopInteractionHub.isCtrlOrMetaPressed(),
-            );
+      recognizer = LinkTapGestureRecognizer()
+        ..onTap = () {
+          _handleLinkTap(
+            ctx,
+            link,
+            spanText,
+            DesktopInteractionHub.isCtrlOrMetaPressed(),
+          );
+        }
+        ..onMiddlePointerDown = (event) {
+          _onMiddlePointerDownLink(
+            event,
+            ctx,
+            link,
+            spanText,
+          );
+        };
       _linkRecognizers.add(recognizer);
     }
 
-    final int? refPostId = _tryParseReferencePostId(link);
+    final int? refPostId = tryParseReferencePostId(link);
     return TextSpan(
       text: spanText,
       style: spanStyle,
@@ -305,6 +366,10 @@ class _ContentState extends State<Content> {
                 refresh: _refresh,
                 onTapLink: widget.onTapLink,
                 onTapLinkWithModifier: _handleLinkTap,
+                onMiddlePointerDownLink: _onMiddlePointerDownLink,
+                mainPostId: widget.mainPostId,
+                poUserHash: widget.poUserHash,
+                enableLinkHoverPreview: widget.enableLinkHoverPreview,
               );
             } else {
               return getHiddenText(
@@ -348,6 +413,10 @@ class _ContentState extends State<Content> {
 
   @override
   void dispose() {
+    if (_middlePointer != null) {
+      _clearMiddleClickState();
+      MiddleClickCoordinator.reset();
+    }
     _disposeLinkRecognizers();
     for (final text in _hiddenTextList) {
       text.dispose();
@@ -363,18 +432,27 @@ class _ContentState extends State<Content> {
 
     _setHiddenText();
 
-    Widget buildRichText(BuildContext textContext) => RichText(
-          text: _htmlText!.toTextSpan(),
-          maxLines: widget.maxLines,
-          overflow: widget.maxLines.textOverflow,
-          strutStyle: widget.textStyle.sameHeightStrutStyle,
-          selectionRegistrar: widget.enableTextSelection
-              ? SelectionContainer.maybeOf(textContext)
-              : null,
-          selectionColor: widget.enableTextSelection
-              ? Theme.of(textContext).textSelectionTheme.selectionColor
-              : null,
-        );
+    Widget buildRichText(BuildContext textContext) {
+      final Widget richText = RichText(
+        text: _htmlText!.toTextSpan(),
+        maxLines: widget.maxLines,
+        overflow: widget.maxLines.textOverflow,
+        strutStyle: widget.textStyle.sameHeightStrutStyle,
+        selectionRegistrar: widget.enableTextSelection
+            ? SelectionContainer.maybeOf(textContext)
+            : null,
+        selectionColor: widget.enableTextSelection
+            ? Theme.of(textContext).textSelectionTheme.selectionColor
+            : null,
+      );
+      if (widget.onTapLink == null) return richText;
+      return Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerUp: _onRichTextPointerUp,
+        onPointerCancel: _onRichTextPointerCancel,
+        child: richText,
+      );
+    }
 
     final Widget text = widget.enableTextSelection
         ? SelectionArea(child: Builder(builder: buildRichText))

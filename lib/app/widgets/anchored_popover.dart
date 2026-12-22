@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../utils/desktop_interaction.dart';
+
 /// 锚定气泡面板的优先弹出方位
 enum PopoverPlacement {
   /// 优先弹出在触发按钮上方（底部输入框工具栏按钮）
@@ -299,15 +301,16 @@ class TelegramHoverPopoverTriggerState
 
   bool get isPeeking => _entry != null;
 
-  void dismissPeek() {
+  void dismissPeek({bool notify = true}) {
     _openTimer?.cancel();
     _closeTimer?.cancel();
     _hoveringPopover = false;
     if (_entry != null) {
       _entry!.remove();
       _entry = null;
+      DesktopInteractionHub.instance.unregisterHoverDismiss(dismissPeek);
       HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
-      if (mounted) setState(() {});
+      if (notify && mounted) setState(() {});
     }
   }
 
@@ -414,6 +417,7 @@ class TelegramHoverPopoverTriggerState
     );
 
     overlay.insert(_entry!);
+    DesktopInteractionHub.instance.registerHoverDismiss(dismissPeek);
     HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     setState(() {});
   }
@@ -428,13 +432,15 @@ class TelegramHoverPopoverTriggerState
 
   @override
   void deactivate() {
-    dismissPeek();
+    dismissPeek(notify: false);
     super.deactivate();
   }
 
   @override
   void dispose() {
-    dismissPeek();
+    dismissPeek(notify: false);
+    DesktopInteractionHub.instance.unregisterHoverDismiss(dismissPeek);
+    HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     super.dispose();
   }
 
@@ -512,118 +518,127 @@ Future<void> showCursorContextMenu({
     placeBelow ? -1.0 : 1.0,
   );
 
-  final selected = await showGeneralDialog<CursorContextMenuItem>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
-    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 120),
-    pageBuilder: (dialogContext, animation, secondaryAnimation) {
-      final theme = Theme.of(dialogContext);
-      final dangerColor = theme.brightness == Brightness.dark
-          ? Colors.red.shade300
-          : Colors.red.shade700;
+  final hub = DesktopInteractionHub.instance;
+  hub.pushContextMenu();
+  final CursorContextMenuItem? selected;
+  try {
+    selected = await showGeneralDialog<CursorContextMenuItem>(
+      context: context,
+      useRootNavigator: true,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: Colors.transparent,
+      transitionDuration: const Duration(milliseconds: 120),
+      pageBuilder: (dialogContext, animation, secondaryAnimation) {
+        final theme = Theme.of(dialogContext);
+        final dangerColor = theme.brightness == Brightness.dark
+            ? Colors.red.shade300
+            : Colors.red.shade700;
 
-      return Stack(
-        children: [
-          Positioned(
-            left: left,
-            top: top,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minWidth: safeWidth,
-                maxWidth: safeWidth,
-                maxHeight: max(160.0, viewport.height - margin * 2),
-              ),
-              child: TelegramPopoverSurface(
-                borderRadius: 10.0,
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 6.0),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (header != null) ...[
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14.0, 4.0, 14.0, 6.0),
-                          child: Text(
-                            header,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.hintColor,
-                              fontWeight: FontWeight.w600,
+        return Stack(
+          children: [
+            Positioned(
+              left: left,
+              top: top,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minWidth: safeWidth,
+                  maxWidth: safeWidth,
+                  maxHeight: max(160.0, viewport.height - margin * 2),
+                ),
+                child: TelegramPopoverSurface(
+                  borderRadius: 10.0,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.symmetric(vertical: 6.0),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (header != null) ...[
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                                14.0, 4.0, 14.0, 6.0),
+                            child: Text(
+                              header,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.hintColor,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
-                        ),
-                        const Divider(height: 1.0, thickness: 0.8),
-                        const SizedBox(height: 2.0),
-                      ],
-                      for (final item in items) ...[
-                        if (item.dividerBefore)
-                          const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 4.0),
-                            child: Divider(height: 1.0, thickness: 0.8),
-                          ),
-                        InkWell(
-                          onTap: () => Navigator.of(dialogContext).pop(item),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14.0,
-                              vertical: 9.0,
+                          const Divider(height: 1.0, thickness: 0.8),
+                          const SizedBox(height: 2.0),
+                        ],
+                        for (final item in items) ...[
+                          if (item.dividerBefore)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 4.0),
+                              child: Divider(height: 1.0, thickness: 0.8),
                             ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  item.icon,
-                                  size: 18.0,
-                                  color: item.isDestructive
-                                      ? dangerColor
-                                      : theme.iconTheme.color,
-                                ),
-                                const SizedBox(width: 12.0),
-                                Expanded(
-                                  child: Text(
-                                    item.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.bodyMedium?.copyWith(
-                                      color: item.isDestructive
-                                          ? dangerColor
-                                          : null,
+                          InkWell(
+                            onTap: () => Navigator.of(dialogContext).pop(item),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14.0,
+                                vertical: 9.0,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    item.icon,
+                                    size: 18.0,
+                                    color: item.isDestructive
+                                        ? dangerColor
+                                        : theme.iconTheme.color,
+                                  ),
+                                  const SizedBox(width: 12.0),
+                                  Expanded(
+                                    child: Text(
+                                      item.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style:
+                                          theme.textTheme.bodyMedium?.copyWith(
+                                        color: item.isDestructive
+                                            ? dangerColor
+                                            : null,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
+          ],
+        );
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.93, end: 1.0).animate(curved),
+            alignment: scaleAlignment,
+            child: child,
           ),
-        ],
-      );
-    },
-    transitionBuilder: (context, animation, secondaryAnimation, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.93, end: 1.0).animate(curved),
-          alignment: scaleAlignment,
-          child: child,
-        ),
-      );
-    },
-  );
+        );
+      },
+    );
+  } finally {
+    hub.popContextMenu();
+  }
 
   selected?.onTap();
 }

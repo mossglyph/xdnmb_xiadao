@@ -95,7 +95,7 @@ class ShortcutCheatSheetDialog extends StatelessWidget {
           ('Esc', '逐层失焦、收起浮层/面板或返回上一级'),
           ('$mod + T / $mod + W', '新建 / 关闭当前标签页'),
           ('$mod + Shift + T', '恢复最近关闭的标签页'),
-          ('Ctrl + Tab / Shift + Tab', '切换下 / 上一个标签页'),
+          ('Ctrl + Tab / Shift+Tab / PgUp / PgDn', '切换下 / 上一个标签页'),
           ('$mod + 1 ~ 8 / 9', '直达第 N 个 / 最后一个标签页'),
           ('中键 / $mod + 左键', '版块、串卡片、引用在后台新标签页打开；中键点标签关闭'),
         ],
@@ -270,6 +270,7 @@ class _MiddleClickAutoscrollWrapperState
   static const double _dragActivateDistance = 8.0;
 
   late final Ticker _ticker;
+  late final VoidCallback _cancelHandle = _stopAutoscroll;
   Duration? _lastElapsed;
 
   bool _middlePressed = false;
@@ -313,7 +314,7 @@ class _MiddleClickAutoscrollWrapperState
     _lastElapsed = null;
     _bottomHoldStartedAt = null;
     _bottomLoadTriggered = false;
-    DesktopInteractionHub.instance.activeAutoscrollCancel = _stopAutoscroll;
+    DesktopInteractionHub.instance.activeAutoscrollCancel = _cancelHandle;
     _insertOverlay();
     if (!_ticker.isActive) {
       _ticker.start();
@@ -335,7 +336,7 @@ class _MiddleClickAutoscrollWrapperState
     _anchorOverlay = null;
     if (identical(
       DesktopInteractionHub.instance.activeAutoscrollCancel,
-      _stopAutoscroll,
+      _cancelHandle,
     )) {
       DesktopInteractionHub.instance.activeAutoscrollCancel = null;
     }
@@ -409,19 +410,25 @@ class _MiddleClickAutoscrollWrapperState
 
         return Stack(
           children: [
-            if (_isSticky)
+            if (_isActive)
               Positioned.fill(
                 child: MouseRegion(
                   cursor: cursor,
-                  onHover: (event) {
-                    _currentGlobal = event.position;
-                    _anchorOverlay?.markNeedsBuild();
-                  },
-                  child: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: (_) => _stopAutoscroll(),
-                    onPointerSignal: (_) => _stopAutoscroll(),
-                  ),
+                  opaque: true,
+                  hitTestBehavior: HitTestBehavior.opaque,
+                  onHover: _isSticky
+                      ? (event) {
+                          _currentGlobal = event.position;
+                          _anchorOverlay?.markNeedsBuild();
+                        }
+                      : null,
+                  child: _isSticky
+                      ? Listener(
+                          behavior: HitTestBehavior.translucent,
+                          onPointerDown: (_) => _stopAutoscroll(),
+                          onPointerSignal: (_) => _stopAutoscroll(),
+                        )
+                      : const SizedBox.expand(),
                 ),
               ),
             Positioned(
@@ -490,6 +497,9 @@ class _MiddleClickAutoscrollWrapperState
     _originGlobal = event.position;
     _currentGlobal = event.position;
     _startedOnLink = MiddleClickCoordinator.isPointerDownOnLinkTarget;
+    if (!_startedOnLink) {
+      MiddleClickCoordinator.reset();
+    }
 
     // 非链接区域且可滚动时，按下立即显示锚点并启动按住滚屏
     if (!_startedOnLink && _canScrollVertically) {
@@ -530,11 +540,13 @@ class _MiddleClickAutoscrollWrapperState
         _stopAutoscroll();
       }
     }
+    MiddleClickCoordinator.reset();
   }
 
   void _onPointerCancel(PointerCancelEvent event) {
     if (_middlePressed || _isActive) {
       _stopAutoscroll();
+      MiddleClickCoordinator.reset();
     }
   }
 
@@ -565,10 +577,20 @@ class HoverReferencePreviewController {
   Timer? _openTimer;
   Timer? _closeTimer;
   int? _activePostId;
+  int? _pendingPostId;
   bool _hoveringTrigger = false;
   bool _hoveringPopover = false;
+  bool _deferredCloseAfterPopup = false;
 
   bool get isShowing => _entry != null;
+
+  void _onContextMenuClosed() {
+    if (!_deferredCloseAfterPopup || _entry == null) return;
+    _deferredCloseAfterPopup = false;
+    if (!_hoveringTrigger && !_hoveringPopover) {
+      scheduleClose();
+    }
+  }
 
   void scheduleShow({
     required BuildContext context,
@@ -579,12 +601,16 @@ class HoverReferencePreviewController {
   }) {
     if (!SettingsService.isDesktopHoverEnabledSafe) return;
     _closeTimer?.cancel();
+    _deferredCloseAfterPopup = false;
     _hoveringTrigger = true;
-    if (_entry != null && _activePostId == postId) {
+    if ((_entry != null && _activePostId == postId) ||
+        ((_openTimer?.isActive ?? false) && _pendingPostId == postId)) {
       return;
     }
     _openTimer?.cancel();
+    _pendingPostId = postId;
     _openTimer = Timer(_openDelay, () {
+      _pendingPostId = null;
       if (!_hoveringTrigger || !context.mounted) return;
       _showOverlay(
         context: context,
@@ -599,8 +625,13 @@ class HoverReferencePreviewController {
   void scheduleClose() {
     _hoveringTrigger = false;
     _openTimer?.cancel();
+    _pendingPostId = null;
     _closeTimer?.cancel();
     _closeTimer = Timer(_closeDelay, () {
+      if (DesktopInteractionHub.instance.isContextMenuOpen) {
+        _deferredCloseAfterPopup = true;
+        return;
+      }
       if (!_hoveringTrigger && !_hoveringPopover) {
         dismiss();
       }
@@ -610,13 +641,17 @@ class HoverReferencePreviewController {
   void dismiss() {
     _openTimer?.cancel();
     _closeTimer?.cancel();
+    _pendingPostId = null;
     _hoveringTrigger = false;
     _hoveringPopover = false;
+    _deferredCloseAfterPopup = false;
     _activePostId = null;
     if (_entry != null) {
       _entry!.remove();
       _entry = null;
       DesktopInteractionHub.instance.unregisterHoverDismiss(dismiss);
+      DesktopInteractionHub.instance
+          .unregisterContextMenuClosed(_onContextMenuClosed);
     }
   }
 
@@ -659,6 +694,7 @@ class HoverReferencePreviewController {
             child: MouseRegion(
               onEnter: (_) {
                 _hoveringPopover = true;
+                _deferredCloseAfterPopup = false;
                 _closeTimer?.cancel();
               },
               onExit: (_) {
@@ -704,6 +740,8 @@ class HoverReferencePreviewController {
 
     overlay.insert(_entry!);
     DesktopInteractionHub.instance.registerHoverDismiss(dismiss);
+    DesktopInteractionHub.instance
+        .registerContextMenuClosed(_onContextMenuClosed);
   }
 }
 
@@ -716,6 +754,8 @@ class HoverLinkTooltipController {
 
   OverlayEntry? _entry;
   Timer? _timer;
+  String? _activeUrl;
+  String? _pendingUrl;
 
   void scheduleShow({
     required BuildContext context,
@@ -723,8 +763,14 @@ class HoverLinkTooltipController {
     required Offset globalPosition,
   }) {
     if (!SettingsService.isDesktopHoverEnabledSafe) return;
+    if ((_entry != null && _activeUrl == url) ||
+        ((_timer?.isActive ?? false) && _pendingUrl == url)) {
+      return;
+    }
     _timer?.cancel();
+    _pendingUrl = url;
     _timer = Timer(const Duration(milliseconds: 240), () {
+      _pendingUrl = null;
       if (!context.mounted) return;
       _show(context: context, url: url, globalPosition: globalPosition);
     });
@@ -732,6 +778,8 @@ class HoverLinkTooltipController {
 
   void dismiss() {
     _timer?.cancel();
+    _pendingUrl = null;
+    _activeUrl = null;
     if (_entry != null) {
       _entry!.remove();
       _entry = null;
@@ -748,6 +796,8 @@ class HoverLinkTooltipController {
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     final overlayBox = overlay?.context.findRenderObject() as RenderBox?;
     if (overlay == null || overlayBox == null) return;
+
+    _activeUrl = url;
 
     final viewport = overlayBox.size;
     final double maxWidth = min(460.0, viewport.width - 24.0);
@@ -913,6 +963,7 @@ class DesktopImageDropTarget extends StatefulWidget {
   final ValueChanged<DesktopImportedImage> onImageImported;
   final TextEditingController? textController;
   final bool acceptDropAnywhere;
+  final bool enabled;
   final Widget child;
 
   const DesktopImageDropTarget({
@@ -920,6 +971,7 @@ class DesktopImageDropTarget extends StatefulWidget {
     required this.onImageImported,
     this.textController,
     this.acceptDropAnywhere = false,
+    this.enabled = true,
     required this.child,
   });
 
@@ -940,10 +992,32 @@ class _DesktopImageDropTargetState extends State<DesktopImageDropTarget> {
   }
 
   @override
+  void didUpdateWidget(covariant DesktopImageDropTarget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _isDraggingOver) {
+      _isDraggingOver = false;
+    }
+  }
+
+  @override
   void dispose() {
     _dragSub?.cancel();
     _webPasteSub?.cancel();
     super.dispose();
+  }
+
+  bool _canAcceptInput() {
+    if (!widget.enabled || !mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    final rootNav = Navigator.maybeOf(context, rootNavigator: true);
+    if (route != null &&
+        rootNav != null &&
+        route.navigator != rootNav &&
+        rootNav.canPop()) {
+      return false;
+    }
+    return true;
   }
 
   bool _isPositionInside(Offset globalPos) {
@@ -955,7 +1029,7 @@ class _DesktopImageDropTargetState extends State<DesktopImageDropTarget> {
   }
 
   void _handleWebPastedImage(DesktopImportedImage image) {
-    if (!mounted) return;
+    if (!_canAcceptInput()) return;
     // 仅当本编辑器或其子树持有焦点（或处于独立弹窗/全页发串）时接收粘贴
     final primaryFocus = FocusManager.instance.primaryFocus;
     final focusCtx = primaryFocus?.context;
@@ -975,7 +1049,12 @@ class _DesktopImageDropTargetState extends State<DesktopImageDropTarget> {
   }
 
   Future<void> _handleDragEvent(DesktopDragEvent event) async {
-    if (!mounted) return;
+    if (!_canAcceptInput()) {
+      if (mounted && _isDraggingOver) {
+        setState(() => _isDraggingOver = false);
+      }
+      return;
+    }
     switch (event.type) {
       case DesktopDragEventType.enter:
       case DesktopDragEventType.over:
@@ -1039,8 +1118,9 @@ class _DesktopImageDropTargetState extends State<DesktopImageDropTarget> {
   }
 
   Future<void> _handlePasteIntent(PasteTextIntent intent) async {
+    if (!_canAcceptInput()) return;
     final pastedImage = await DesktopIO.readClipboardImage();
-    if (!mounted) return;
+    if (!_canAcceptInput()) return;
     if (pastedImage != null) {
       widget.onImageImported(pastedImage);
       showToast('已从剪贴板粘贴图片');
@@ -1102,14 +1182,16 @@ class _DesktopImageDropTargetState extends State<DesktopImageDropTarget> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Actions(
-      actions: <Type, Action<Intent>>{
-        PasteTextIntent: CallbackAction<PasteTextIntent>(
-          onInvoke: (intent) {
-            unawaited(_handlePasteIntent(intent));
-            return null;
-          },
-        ),
-      },
+      actions: widget.enabled
+          ? <Type, Action<Intent>>{
+              PasteTextIntent: CallbackAction<PasteTextIntent>(
+                onInvoke: (intent) {
+                  unawaited(_handlePasteIntent(intent));
+                  return null;
+                },
+              ),
+            }
+          : const <Type, Action<Intent>>{},
       child: Stack(
         children: [
           widget.child,

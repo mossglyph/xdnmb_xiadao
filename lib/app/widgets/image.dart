@@ -14,13 +14,11 @@ import '../data/services/persistent.dart';
 import '../data/services/settings.dart';
 import '../modules/image.dart';
 import '../modules/paint.dart';
-import '../modules/post_list.dart';
 import '../routes/routes.dart';
 import '../utils/extensions.dart';
 import '../utils/image.dart';
 import '../utils/navigation.dart';
 import '../utils/platform_file.dart';
-import '../utils/responsive.dart';
 import '../utils/toast.dart';
 import 'anchored_popover.dart';
 import 'dialog.dart';
@@ -45,14 +43,17 @@ class ThreadImageGalleryScope extends InheritedWidget {
       getImagePosts != oldWidget.getImagePosts;
 }
 
+bool _shouldOffsetAutoHideAppBar(BuildContext context) =>
+    SettingsService.to.isEffectiveAutoHideAppBar &&
+    !PostListScope.isInSplitPane(context);
+
 double? _getWidgetOffset(BuildContext context) {
   final renderBox = context.findRenderObject();
   if (renderBox != null) {
     final viewport = RenderAbstractViewport.of(renderBox);
     var offset = viewport.getOffsetToReveal(renderBox, 0.0).offset;
     final controller = PostListScope.controllerOf(context);
-    if (SettingsService.to.isEffectiveAutoHideAppBar &&
-        !controller.isThreadType) {
+    if (_shouldOffsetAutoHideAppBar(context)) {
       offset -= controller.appBarHeight;
     }
 
@@ -70,14 +71,7 @@ class _ThumbImageLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scope = PostListScope.maybeOf(context);
-    final inSplitPane =
-        scope != null && (scope.isMasterPane || scope.isDetailPane);
-    final isThread = scope?.controller.isThreadType ?? false;
-    final isWaterfallCard = !inSplitPane &&
-        !isThread &&
-        AppResponsive.isWide(context) &&
-        SettingsService.to.wideLayoutMode == 1;
+    final isWaterfallCard = WaterfallGridScope.isWaterfallOf(context);
     final maxThumbExtent =
         isWaterfallCard ? ThumbImage.waterfallMaxExtent : ThumbImage.maxWidth;
 
@@ -429,8 +423,18 @@ class _ThumbImageState extends State<ThumbImage> {
     );
   }
 
-  void _setScrollPosition() =>
-      _onTapScrollPosition = PostListController.getScrollPosition(context);
+  void _setScrollPosition() {
+    final controller = PostListScope.controllerOf(context);
+    final scrollController = controller.scrollController;
+    if (scrollController != null && scrollController.hasClients) {
+      final pixels = scrollController.position.pixels;
+      _onTapScrollPosition = _shouldOffsetAutoHideAppBar(context)
+          ? (pixels + controller.appBarHeight)
+          : pixels;
+    } else {
+      _onTapScrollPosition = null;
+    }
+  }
 
   void _jumpToPosition() {
     final offset = _getWidgetOffset(context);
@@ -441,13 +445,17 @@ class _ThumbImageState extends State<ThumbImage> {
         final position = scrollController.position;
         final pixels = position.pixels;
         var pos = _onTapScrollPosition;
-        if (pos != null && pos > offset && offset < pixels) {
-          if (SettingsService.to.isEffectiveAutoHideAppBar) {
+        if (pos != null) {
+          if (_shouldOffsetAutoHideAppBar(context)) {
             pos -= controller.appBarHeight;
           }
-          scrollController.jumpTo(
-              pos.clamp(position.minScrollExtent, position.maxScrollExtent));
-        } else if (offset < pixels) {
+          if (pos > offset && offset < pixels) {
+            scrollController.jumpTo(
+                pos.clamp(position.minScrollExtent, position.maxScrollExtent));
+            return;
+          }
+        }
+        if (offset < pixels) {
           scrollController.jumpTo(
               offset.clamp(position.minScrollExtent, position.maxScrollExtent));
         }
@@ -458,6 +466,10 @@ class _ThumbImageState extends State<ThumbImage> {
   @override
   Widget build(BuildContext context) {
     final settings = SettingsService.to;
+    final isWaterfallCard = WaterfallGridScope.isWaterfallOf(context);
+    final allowInPlaceLargeImage =
+        widget.allowShowLargeImageInPlace && !isWaterfallCard;
+    final showLargeImage = _isShowingLargeImage && allowInPlaceLargeImage;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -466,13 +478,12 @@ class _ThumbImageState extends State<ThumbImage> {
         onSecondaryTapUp: (details) =>
             _showThumbContextMenu(context, details.globalPosition),
         onTap: () async {
-        if (_isShowingLargeImage) {
+        if (showLargeImage) {
           if (mounted) {
             _jumpToPosition();
             setState(() => _isShowingLargeImage = false);
           }
-        } else if (widget.allowShowLargeImageInPlace &&
-            settings.showLargeImageInPost) {
+        } else if (allowInPlaceLargeImage && settings.showLargeImageInPost) {
           if (mounted) {
             _setScrollPosition();
             setState(() => _isShowingLargeImage = true);
@@ -484,7 +495,7 @@ class _ThumbImageState extends State<ThumbImage> {
       child: Hero(
         tag: _heroTag,
         transitionOnUserGestures: true,
-        child: _isShowingLargeImage
+        child: showLargeImage
             ? _LargeImage(
                 key: _largeImageKey,
                 post: _post,

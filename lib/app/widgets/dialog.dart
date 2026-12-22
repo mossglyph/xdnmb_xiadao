@@ -46,7 +46,7 @@ import 'thread.dart';
 
 Future<T?> postListDialog<T>(Widget widget, {int? index}) {
   final settings = SettingsService.to;
-  final controller = PostListController.get();
+  final controller = PostListController.get(index);
 
   return Get.dialog<T>(Obx(() {
     return settings.isEffectiveAutoHideAppBarRx

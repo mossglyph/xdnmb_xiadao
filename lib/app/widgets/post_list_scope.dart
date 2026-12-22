@@ -34,3 +34,23 @@ class PostListScope extends InheritedWidget {
       isMasterPane != oldWidget.isMasterPane ||
       isDetailPane != oldWidget.isDetailPane;
 }
+
+class WaterfallGridScope extends InheritedWidget {
+  final bool isWaterfallGrid;
+
+  const WaterfallGridScope({
+    super.key,
+    required this.isWaterfallGrid,
+    required super.child,
+  });
+
+  static WaterfallGridScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<WaterfallGridScope>();
+
+  static bool isWaterfallOf(BuildContext context) =>
+      maybeOf(context)?.isWaterfallGrid ?? false;
+
+  @override
+  bool updateShouldNotify(covariant WaterfallGridScope oldWidget) =>
+      isWaterfallGrid != oldWidget.isWaterfallGrid;
+}

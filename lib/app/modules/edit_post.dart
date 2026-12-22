@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../data/models/controller.dart';
+import '../utils/image.dart';
 import '../utils/responsive.dart';
 import '../widgets/edit_post.dart';
 
@@ -28,6 +29,8 @@ class EditPostController extends GetxController {
 
   final bool? isWatermark;
 
+  final ImageConfig? imageConfig;
+
   final String? reportReason;
 
   final bool? isAttachDeviceInfo;
@@ -43,6 +46,7 @@ class EditPostController extends GetxController {
       this.imagePath,
       this.imageData,
       this.isWatermark,
+      this.imageConfig,
       this.reportReason,
       this.isAttachDeviceInfo});
 

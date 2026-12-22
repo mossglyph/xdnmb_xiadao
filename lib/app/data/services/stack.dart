@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 
 import '../../modules/post_list.dart';
+import '../../utils/navigation.dart';
 import '../../widgets/forum.dart';
 import '../../widgets/listenable.dart';
 import '../models/controller.dart';
@@ -104,10 +105,38 @@ class ControllerStacksService extends GetxService {
   /// 用来提醒 [ControllerStacksService] 的变化
   final Notifier notifier = Notifier();
 
-  /// 当前界面是否处于宽屏「主从分栏」激活状态（由 PostListView 根据视口与设置同步）
+  /// 当前界面是否处于宽屏视口（由 PostListView 同步）
+  final RxBool isWideViewport = false.obs;
+
+  /// 当前界面是否处于宽屏「主从分栏」激活状态（由 PostListView / SettingsService 同步）
   final RxBool isSplitViewActive = false.obs;
 
   final RxBool isReady = false.obs;
+
+  void syncLayoutState({
+    required bool isWide,
+    required int wideLayoutMode,
+  }) {
+    if (isWideViewport.value != isWide) {
+      isWideViewport.value = isWide;
+    }
+    final nextSplit = isWide && wideLayoutMode == 0;
+    if (isSplitViewActive.value && !nextSplit) {
+      for (final stack in _stacks) {
+        stack.splitBackStack.clear();
+      }
+    }
+    if (isSplitViewActive.value != nextSplit) {
+      isSplitViewActive.value = nextSplit;
+    }
+  }
+
+  void syncWideLayoutMode(int wideLayoutMode) {
+    syncLayoutState(
+      isWide: isWideViewport.value,
+      wideLayoutMode: wideLayoutMode,
+    );
+  }
 
   int get index => _currentStackIndex;
 
@@ -155,6 +184,9 @@ class ControllerStacksService extends GetxService {
       final stack = _stacks[index];
       if (clearForward) {
         stack.forwardStack.clear();
+      }
+      if (!controller.isThreadType) {
+        stack.splitBackStack.clear();
       }
       final controllers = stack.controllers;
       final controllerData = ControllerData(
@@ -228,6 +260,7 @@ class ControllerStacksService extends GetxService {
         contorllerData._dispose();
         _controllerBox?.delete(contorllerData.key);
       }
+      TabPopupTracker.disposeFor(stack.keyId);
       stack._dispose();
 
       _notify();
@@ -257,8 +290,35 @@ class ControllerStacksService extends GetxService {
     int? index,
     bool clearForward = true,
   ]) {
-    popController(index);
-    pushController(controller, index, clearForward);
+    final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) {
+      debugPrint('replaceLastController(): index out of bounds');
+      return;
+    }
+    final stack = _stacks[targetIndex];
+    final controllers = stack.controllers;
+    if (controllers.isEmpty) {
+      pushController(controller, targetIndex, clearForward);
+      return;
+    }
+    if (clearForward) {
+      stack.forwardStack.clear();
+    }
+    if (!controller.isThreadType) {
+      stack.splitBackStack.clear();
+    }
+    final lastIdx = controllers.length - 1;
+    final oldData = controllers[lastIdx];
+    final newData = ControllerData(oldData.key, controller);
+    controllers[lastIdx] = newData;
+    oldData._dispose();
+
+    _controllerBox?.put(
+      newData.key,
+      PostListControllerData.fromController(controller),
+    );
+    stack._notify();
+    _notify();
   }
 
   /// 在「主从分栏」模式下，将当前标签页的控制器栈拆分为：
@@ -335,6 +395,28 @@ class ControllerStacksService extends GetxService {
     pushController(threadController, targetIndex);
   }
 
+  bool canPopDetail([int? index]) {
+    final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return false;
+    final stack = _stacks[targetIndex];
+    final part = partitionForSplitView(targetIndex);
+    return part.details.length > 1 ||
+        (part.details.length == 1 && stack.splitBackStack.isNotEmpty);
+  }
+
+  /// 瀑布流 / 单栏模式下手势右滑返回（Navigator.onPopPage）时记录前进历史并弹出顶层控制器
+  void recordPopFromGesture([int? index]) {
+    final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return;
+    final stack = _stacks[targetIndex];
+    if (stack.controllers.length > 1) {
+      stack.pushForward(
+        PostListControllerData.fromController(stack.controllers.last.controller),
+      );
+      popController(targetIndex);
+    }
+  }
+
   bool canGoBack([int? index]) {
     final targetIndex = index ?? this.index;
     if (targetIndex < 0 || targetIndex >= _stacks.length) return false;
@@ -388,9 +470,6 @@ class ControllerStacksService extends GetxService {
         return false;
       }
       if (part.masterIndex > 0 && part.master != null) {
-        stack.pushForward(
-          PostListControllerData.fromController(part.master!.controller),
-        );
         popMasterController(targetIndex);
         return true;
       }
@@ -437,6 +516,7 @@ class ControllerStacksService extends GetxService {
     final targetIndex = index ?? this.index;
     if (targetIndex < 0 || targetIndex >= _stacks.length) return;
     final stack = _stacks[targetIndex];
+    stack.splitBackStack.clear();
     final part = partitionForSplitView(targetIndex);
     if (part.master != null && part.details.isNotEmpty) {
       stack.pushForward(
@@ -449,10 +529,18 @@ class ControllerStacksService extends GetxService {
   }
 
   /// 主从分栏左侧列表存在更早的历史列表页时，回退左侧列表
-  void popMasterController([int? index]) {
+  void popMasterController([int? index, bool recordForward = true]) {
     final targetIndex = index ?? this.index;
+    if (targetIndex < 0 || targetIndex >= _stacks.length) return;
+    final stack = _stacks[targetIndex];
     final part = partitionForSplitView(targetIndex);
     if (part.masterIndex > 0) {
+      stack.splitBackStack.clear();
+      if (recordForward && part.master != null) {
+        stack.pushForward(
+          PostListControllerData.fromController(part.master!.controller),
+        );
+      }
       // 先弹出右侧串与当前 master，恢复上一个列表状态
       final countToPop = part.details.length + 1;
       for (int i = 0; i < countToPop; i++) {
@@ -578,6 +666,7 @@ class ControllerStacksService extends GetxService {
 
   @override
   void onClose() async {
+    TabPopupTracker.reset();
     notifier.dispose();
     await _controllerBox?.close();
     isReady.value = false;
