@@ -3214,20 +3214,19 @@ class _EditPostState extends State<EditPost> {
       builder: (context, constraints) {
         final bool canDualPane = constraints.maxWidth >= 660.0;
 
-        return Obx(() {
-          final activeTab = canDualPane ? _wideSideTab.value : null;
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _buildEditorColumn(
-                  context,
-                  useDualPane: canDualPane,
-                ),
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _buildEditorColumn(
+                context,
+                useDualPane: canDualPane,
               ),
-              if (canDualPane)
-                AnimatedSize(
+            ),
+            if (canDualPane)
+              Obx(() {
+                final activeTab = _wideSideTab.value;
+                return AnimatedSize(
                   duration: const Duration(milliseconds: 180),
                   curve: Curves.easeOutCubic,
                   alignment: Alignment.centerLeft,
@@ -3257,10 +3256,10 @@ class _EditPostState extends State<EditPost> {
                           ),
                         )
                       : const SizedBox.shrink(),
-                ),
-            ],
-          );
-        });
+                );
+              }),
+          ],
+        );
       },
     );
   }
