@@ -7,7 +7,7 @@ part of 'reference.dart';
 // **************************************************************************
 
 // coverage:ignore-file
-// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types
+// ignore_for_file: duplicate_ignore, non_constant_identifier_names, constant_identifier_names, invalid_use_of_protected_member, unnecessary_cast, prefer_const_constructors, lines_longer_than_80_chars, require_trailing_commas, inference_failure_on_function_invocation, unnecessary_parenthesis, unnecessary_raw_strings, unnecessary_null_checks, join_return_with_assignment, prefer_final_locals, avoid_js_rounded_ints, avoid_positional_boolean_parameters, always_specify_types, experimental_member_use
 
 extension GetReferenceDataCollection on Isar {
   IsarCollection<ReferenceData> get referenceDatas => this.collection();
@@ -36,8 +36,9 @@ const ReferenceDataSchema = CollectionSchema(
       id: 3,
       name: r'postTime',
       type: IsarType.dateTime,
-    )
+    ),
   },
+
   estimateSize: _referenceDataEstimateSize,
   serialize: _referenceDataSerialize,
   deserialize: _referenceDataDeserialize,
@@ -54,16 +55,17 @@ const ReferenceDataSchema = CollectionSchema(
           name: r'mainPostId',
           type: IndexType.value,
           caseSensitive: false,
-        )
+        ),
       ],
-    )
+    ),
   },
   links: {},
   embeddedSchemas: {},
+
   getId: _referenceDataGetId,
   getLinks: _referenceDataGetLinks,
   attach: _referenceDataAttach,
-  version: '3.1.7',
+  version: '3.4.1',
 );
 
 int _referenceDataEstimateSize(
@@ -132,7 +134,10 @@ List<IsarLinkBase<dynamic>> _referenceDataGetLinks(ReferenceData object) {
 }
 
 void _referenceDataAttach(
-    IsarCollection<dynamic> col, Id id, ReferenceData object) {}
+  IsarCollection<dynamic> col,
+  Id id,
+  ReferenceData object,
+) {}
 
 extension ReferenceDataQueryWhereSort
     on QueryBuilder<ReferenceData, ReferenceData, QWhere> {
@@ -154,17 +159,16 @@ extension ReferenceDataQueryWhereSort
 extension ReferenceDataQueryWhere
     on QueryBuilder<ReferenceData, ReferenceData, QWhereClause> {
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause> idEqualTo(
-      Id id) {
+    Id id,
+  ) {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IdWhereClause.between(
-        lower: id,
-        upper: id,
-      ));
+      return query.addWhereClause(IdWhereClause.between(lower: id, upper: id));
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause> idNotEqualTo(
-      Id id) {
+    Id id,
+  ) {
     return QueryBuilder.apply(this, (query) {
       if (query.whereSort == Sort.asc) {
         return query
@@ -187,8 +191,9 @@ extension ReferenceDataQueryWhere
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause> idGreaterThan(
-      Id id,
-      {bool include = false}) {
+    Id id, {
+    bool include = false,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addWhereClause(
         IdWhereClause.greaterThan(lower: id, includeLower: include),
@@ -197,8 +202,9 @@ extension ReferenceDataQueryWhere
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause> idLessThan(
-      Id id,
-      {bool include = false}) {
+    Id id, {
+    bool include = false,
+  }) {
     return QueryBuilder.apply(this, (query) {
       return query.addWhereClause(
         IdWhereClause.lessThan(upper: id, includeUpper: include),
@@ -213,127 +219,137 @@ extension ReferenceDataQueryWhere
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IdWhereClause.between(
-        lower: lowerId,
-        includeLower: includeLower,
-        upper: upperId,
-        includeUpper: includeUpper,
-      ));
+      return query.addWhereClause(
+        IdWhereClause.between(
+          lower: lowerId,
+          includeLower: includeLower,
+          upper: upperId,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause>
-      mainPostIdIsNull() {
+  mainPostIdIsNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IndexWhereClause.equalTo(
-        indexName: r'mainPostId',
-        value: [null],
-      ));
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(indexName: r'mainPostId', value: [null]),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause>
-      mainPostIdIsNotNull() {
+  mainPostIdIsNotNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IndexWhereClause.between(
-        indexName: r'mainPostId',
-        lower: [null],
-        includeLower: false,
-        upper: [],
-      ));
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'mainPostId',
+          lower: [null],
+          includeLower: false,
+          upper: [],
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause>
-      mainPostIdEqualTo(int? mainPostId) {
+  mainPostIdEqualTo(int? mainPostId) {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IndexWhereClause.equalTo(
-        indexName: r'mainPostId',
-        value: [mainPostId],
-      ));
+      return query.addWhereClause(
+        IndexWhereClause.equalTo(indexName: r'mainPostId', value: [mainPostId]),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause>
-      mainPostIdNotEqualTo(int? mainPostId) {
+  mainPostIdNotEqualTo(int? mainPostId) {
     return QueryBuilder.apply(this, (query) {
       if (query.whereSort == Sort.asc) {
         return query
-            .addWhereClause(IndexWhereClause.between(
-              indexName: r'mainPostId',
-              lower: [],
-              upper: [mainPostId],
-              includeUpper: false,
-            ))
-            .addWhereClause(IndexWhereClause.between(
-              indexName: r'mainPostId',
-              lower: [mainPostId],
-              includeLower: false,
-              upper: [],
-            ));
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'mainPostId',
+                lower: [],
+                upper: [mainPostId],
+                includeUpper: false,
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'mainPostId',
+                lower: [mainPostId],
+                includeLower: false,
+                upper: [],
+              ),
+            );
       } else {
         return query
-            .addWhereClause(IndexWhereClause.between(
-              indexName: r'mainPostId',
-              lower: [mainPostId],
-              includeLower: false,
-              upper: [],
-            ))
-            .addWhereClause(IndexWhereClause.between(
-              indexName: r'mainPostId',
-              lower: [],
-              upper: [mainPostId],
-              includeUpper: false,
-            ));
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'mainPostId',
+                lower: [mainPostId],
+                includeLower: false,
+                upper: [],
+              ),
+            )
+            .addWhereClause(
+              IndexWhereClause.between(
+                indexName: r'mainPostId',
+                lower: [],
+                upper: [mainPostId],
+                includeUpper: false,
+              ),
+            );
       }
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause>
-      mainPostIdGreaterThan(
-    int? mainPostId, {
-    bool include = false,
-  }) {
+  mainPostIdGreaterThan(int? mainPostId, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IndexWhereClause.between(
-        indexName: r'mainPostId',
-        lower: [mainPostId],
-        includeLower: include,
-        upper: [],
-      ));
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'mainPostId',
+          lower: [mainPostId],
+          includeLower: include,
+          upper: [],
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause>
-      mainPostIdLessThan(
-    int? mainPostId, {
-    bool include = false,
-  }) {
+  mainPostIdLessThan(int? mainPostId, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IndexWhereClause.between(
-        indexName: r'mainPostId',
-        lower: [],
-        upper: [mainPostId],
-        includeUpper: include,
-      ));
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'mainPostId',
+          lower: [],
+          upper: [mainPostId],
+          includeUpper: include,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterWhereClause>
-      mainPostIdBetween(
+  mainPostIdBetween(
     int? lowerMainPostId,
     int? upperMainPostId, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addWhereClause(IndexWhereClause.between(
-        indexName: r'mainPostId',
-        lower: [lowerMainPostId],
-        includeLower: includeLower,
-        upper: [upperMainPostId],
-        includeUpper: includeUpper,
-      ));
+      return query.addWhereClause(
+        IndexWhereClause.between(
+          indexName: r'mainPostId',
+          lower: [lowerMainPostId],
+          includeLower: includeLower,
+          upper: [upperMainPostId],
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 }
@@ -341,174 +357,171 @@ extension ReferenceDataQueryWhere
 extension ReferenceDataQueryFilter
     on QueryBuilder<ReferenceData, ReferenceData, QFilterCondition> {
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      accuratePageIsNull() {
+  accuratePageIsNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNull(
-        property: r'accuratePage',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'accuratePage'),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      accuratePageIsNotNull() {
+  accuratePageIsNotNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNotNull(
-        property: r'accuratePage',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'accuratePage'),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      accuratePageEqualTo(int? value) {
+  accuratePageEqualTo(int? value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'accuratePage',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'accuratePage', value: value),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      accuratePageGreaterThan(
-    int? value, {
-    bool include = false,
-  }) {
+  accuratePageGreaterThan(int? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'accuratePage',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'accuratePage',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      accuratePageLessThan(
-    int? value, {
-    bool include = false,
-  }) {
+  accuratePageLessThan(int? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'accuratePage',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'accuratePage',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      accuratePageBetween(
+  accuratePageBetween(
     int? lower,
     int? upper, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'accuratePage',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'accuratePage',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      fuzzyPageIsNull() {
+  fuzzyPageIsNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNull(
-        property: r'fuzzyPage',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'fuzzyPage'),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      fuzzyPageIsNotNull() {
+  fuzzyPageIsNotNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNotNull(
-        property: r'fuzzyPage',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'fuzzyPage'),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      fuzzyPageEqualTo(int? value) {
+  fuzzyPageEqualTo(int? value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'fuzzyPage',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'fuzzyPage', value: value),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      fuzzyPageGreaterThan(
-    int? value, {
-    bool include = false,
-  }) {
+  fuzzyPageGreaterThan(int? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'fuzzyPage',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'fuzzyPage',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      fuzzyPageLessThan(
-    int? value, {
-    bool include = false,
-  }) {
+  fuzzyPageLessThan(int? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'fuzzyPage',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'fuzzyPage',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      fuzzyPageBetween(
+  fuzzyPageBetween(
     int? lower,
     int? upper, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'fuzzyPage',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'fuzzyPage',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition> idEqualTo(
-      Id value) {
+    Id value,
+  ) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'id',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'id', value: value),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      idGreaterThan(
-    Id value, {
-    bool include = false,
-  }) {
+  idGreaterThan(Id value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'id',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
     });
   }
 
@@ -517,11 +530,13 @@ extension ReferenceDataQueryFilter
     bool include = false,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'id',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'id',
+          value: value,
+        ),
+      );
     });
   }
 
@@ -532,161 +547,161 @@ extension ReferenceDataQueryFilter
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'id',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'id',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      mainPostIdIsNull() {
+  mainPostIdIsNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNull(
-        property: r'mainPostId',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'mainPostId'),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      mainPostIdIsNotNull() {
+  mainPostIdIsNotNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNotNull(
-        property: r'mainPostId',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'mainPostId'),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      mainPostIdEqualTo(int? value) {
+  mainPostIdEqualTo(int? value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'mainPostId',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'mainPostId', value: value),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      mainPostIdGreaterThan(
-    int? value, {
-    bool include = false,
-  }) {
+  mainPostIdGreaterThan(int? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'mainPostId',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'mainPostId',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      mainPostIdLessThan(
-    int? value, {
-    bool include = false,
-  }) {
+  mainPostIdLessThan(int? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'mainPostId',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'mainPostId',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      mainPostIdBetween(
+  mainPostIdBetween(
     int? lower,
     int? upper, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'mainPostId',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'mainPostId',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      postTimeIsNull() {
+  postTimeIsNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNull(
-        property: r'postTime',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNull(property: r'postTime'),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      postTimeIsNotNull() {
+  postTimeIsNotNull() {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(const FilterCondition.isNotNull(
-        property: r'postTime',
-      ));
+      return query.addFilterCondition(
+        const FilterCondition.isNotNull(property: r'postTime'),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      postTimeEqualTo(DateTime? value) {
+  postTimeEqualTo(DateTime? value) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.equalTo(
-        property: r'postTime',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.equalTo(property: r'postTime', value: value),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      postTimeGreaterThan(
-    DateTime? value, {
-    bool include = false,
-  }) {
+  postTimeGreaterThan(DateTime? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.greaterThan(
-        include: include,
-        property: r'postTime',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.greaterThan(
+          include: include,
+          property: r'postTime',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      postTimeLessThan(
-    DateTime? value, {
-    bool include = false,
-  }) {
+  postTimeLessThan(DateTime? value, {bool include = false}) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.lessThan(
-        include: include,
-        property: r'postTime',
-        value: value,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.lessThan(
+          include: include,
+          property: r'postTime',
+          value: value,
+        ),
+      );
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterFilterCondition>
-      postTimeBetween(
+  postTimeBetween(
     DateTime? lower,
     DateTime? upper, {
     bool includeLower = true,
     bool includeUpper = true,
   }) {
     return QueryBuilder.apply(this, (query) {
-      return query.addFilterCondition(FilterCondition.between(
-        property: r'postTime',
-        lower: lower,
-        includeLower: includeLower,
-        upper: upper,
-        includeUpper: includeUpper,
-      ));
+      return query.addFilterCondition(
+        FilterCondition.between(
+          property: r'postTime',
+          lower: lower,
+          includeLower: includeLower,
+          upper: upper,
+          includeUpper: includeUpper,
+        ),
+      );
     });
   }
 }
@@ -700,14 +715,14 @@ extension ReferenceDataQueryLinks
 extension ReferenceDataQuerySortBy
     on QueryBuilder<ReferenceData, ReferenceData, QSortBy> {
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      sortByAccuratePage() {
+  sortByAccuratePage() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'accuratePage', Sort.asc);
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      sortByAccuratePageDesc() {
+  sortByAccuratePageDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'accuratePage', Sort.desc);
     });
@@ -720,7 +735,7 @@ extension ReferenceDataQuerySortBy
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      sortByFuzzyPageDesc() {
+  sortByFuzzyPageDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'fuzzyPage', Sort.desc);
     });
@@ -733,7 +748,7 @@ extension ReferenceDataQuerySortBy
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      sortByMainPostIdDesc() {
+  sortByMainPostIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'mainPostId', Sort.desc);
     });
@@ -746,7 +761,7 @@ extension ReferenceDataQuerySortBy
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      sortByPostTimeDesc() {
+  sortByPostTimeDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'postTime', Sort.desc);
     });
@@ -756,14 +771,14 @@ extension ReferenceDataQuerySortBy
 extension ReferenceDataQuerySortThenBy
     on QueryBuilder<ReferenceData, ReferenceData, QSortThenBy> {
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      thenByAccuratePage() {
+  thenByAccuratePage() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'accuratePage', Sort.asc);
     });
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      thenByAccuratePageDesc() {
+  thenByAccuratePageDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'accuratePage', Sort.desc);
     });
@@ -776,7 +791,7 @@ extension ReferenceDataQuerySortThenBy
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      thenByFuzzyPageDesc() {
+  thenByFuzzyPageDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'fuzzyPage', Sort.desc);
     });
@@ -801,7 +816,7 @@ extension ReferenceDataQuerySortThenBy
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      thenByMainPostIdDesc() {
+  thenByMainPostIdDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'mainPostId', Sort.desc);
     });
@@ -814,7 +829,7 @@ extension ReferenceDataQuerySortThenBy
   }
 
   QueryBuilder<ReferenceData, ReferenceData, QAfterSortBy>
-      thenByPostTimeDesc() {
+  thenByPostTimeDesc() {
     return QueryBuilder.apply(this, (query) {
       return query.addSortBy(r'postTime', Sort.desc);
     });
@@ -824,7 +839,7 @@ extension ReferenceDataQuerySortThenBy
 extension ReferenceDataQueryWhereDistinct
     on QueryBuilder<ReferenceData, ReferenceData, QDistinct> {
   QueryBuilder<ReferenceData, ReferenceData, QDistinct>
-      distinctByAccuratePage() {
+  distinctByAccuratePage() {
     return QueryBuilder.apply(this, (query) {
       return query.addDistinctBy(r'accuratePage');
     });

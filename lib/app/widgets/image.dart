@@ -444,17 +444,18 @@ Future<void> pickImage(ValueSetter<String> onPickImage) async {
 
   if (image.hasStoragePermission && image.hasPhotoLibraryPermission) {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         dialogTitle: 'xdnmb',
         initialDirectory: GetPlatform.isDesktop ? data.pictureDirectory : null,
         type: GetPlatform.isIOS ? FileType.image : FileType.custom,
         allowedExtensions:
             GetPlatform.isIOS ? null : ['gif', 'jpeg', 'jpg', 'png'],
-        lockParentWindow: true,
+        windowsOptions: const WindowsOptions(lockParentWindow: true),
+        linuxOptions: const LinuxOptions(lockParentWindow: true),
       );
 
-      if (result != null) {
-        final path = result.files.single.path;
+      if (file != null) {
+        final path = file.path;
         if (path != null) {
           if (GetPlatform.isDesktop) {
             data.pictureDirectory = p.dirname(path);
@@ -490,7 +491,7 @@ Future<void> pickImageBytes(ValueSetter<PickedImageResult> onPick) async {
 
   if (image.hasStoragePermission && image.hasPhotoLibraryPermission) {
     try {
-      final result = await FilePicker.platform.pickFiles(
+      final file = await FilePicker.pickFile(
         dialogTitle: '霞岛EX',
         initialDirectory:
             (!kIsWeb && GetPlatform.isDesktop) ? data.pictureDirectory : null,
@@ -498,28 +499,24 @@ Future<void> pickImageBytes(ValueSetter<PickedImageResult> onPick) async {
         allowedExtensions: (!kIsWeb && GetPlatform.isIOS)
             ? null
             : ['gif', 'jpeg', 'jpg', 'png'],
-        withData: kIsWeb,
-        lockParentWindow: true,
+        windowsOptions: const WindowsOptions(lockParentWindow: true),
+        linuxOptions: const LinuxOptions(lockParentWindow: true),
       );
 
-      if (result != null && result.files.isNotEmpty) {
-        final file = result.files.single;
-        Uint8List? bytes = file.bytes;
+      if (file != null) {
+        Uint8List? bytes;
         String? path;
         if (!kIsWeb) {
           path = file.path;
           if (path != null && GetPlatform.isDesktop) {
             data.pictureDirectory = p.dirname(path);
           }
-          if (bytes == null && path != null) {
+          if (path != null) {
             bytes = await readLocalFileBytes(path);
           }
         }
-        if (bytes != null) {
-          onPick(PickedImageResult(name: file.name, bytes: bytes, path: path));
-        } else {
-          showToast('无法读取所选图片数据');
-        }
+        bytes ??= await file.readAsBytes();
+        onPick(PickedImageResult(name: file.name, bytes: bytes, path: path));
       }
     } catch (e) {
       showToast('选取图片失败：$e');

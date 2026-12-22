@@ -23,7 +23,8 @@ Future<String> runNativeBackupData(
     }
 
     final encoder = ZipFileEncoder();
-    encoder.zipDirectory(directory, filename: filename, followLinks: false);
+    await encoder.zipDirectory(directory,
+        filename: filename, followLinks: false);
   } finally {
     BackupData.isBackup = true;
     await directory.delete(recursive: true);

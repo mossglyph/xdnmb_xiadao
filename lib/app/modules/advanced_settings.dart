@@ -29,7 +29,8 @@ class _SaveImagePath extends StatelessWidget {
             : null,
         onTap: () async {
           try {
-            final path = await FilePicker.platform.getDirectoryPath(
+            // ignore: deprecated_member_use
+            final path = await FilePicker.getDirectoryPath(
               // autocorrect: false
               dialogTitle: 'X岛',
               // autocorrect: true
@@ -291,8 +292,8 @@ class _FixMissingFont extends StatelessWidget {
     return ListenBuilder(
       listenable: settings.fixMissingFontListenable,
       builder: (context, child) => SwitchListTile(
-        title: const Text('修复字体显示'),
-        subtitle: const Text('字体显示不正常可以尝试开启此项，更改后需要重启应用'),
+        title: const Text('使用内置思源黑体'),
+        subtitle: const Text('默认启用完整 CJK 思源黑体与颜文字回退字体，关闭则使用系统默认字体，更改后需要重启应用'),
         value: settings.fixMissingFont,
         onChanged: (value) => settings.fixMissingFont = value,
       ),

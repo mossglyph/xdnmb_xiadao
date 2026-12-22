@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
-import 'package:hive_flutter/hive_flutter.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:uuid/uuid.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
@@ -85,18 +85,19 @@ class SettingsService extends GetxService {
 
   static late final bool isAllowTransparentSystemNavigationBar;
 
-  static late Duration connectionTimeoutSecond;
+  static Duration connectionTimeoutSecond =
+      const Duration(seconds: defaultConnectionTimeout);
 
   static late final bool isRestoreForumPage;
 
-  static late final bool isFixMissingFont;
+  static bool isFixMissingFont = true;
 
   /// 当前设备是否为大屏设备（安卓/iOS 平板、折叠屏展开态、桌面端、宽屏 H5）
   static bool isLargeScreenDevice = false;
 
   static bool shouldShowGuide = false;
 
-  static late final bool isShowGuide;
+  static bool isShowGuide = false;
 
   late final Box _settingsBox;
 
@@ -330,8 +331,8 @@ class SettingsService extends GetxService {
   set fixedImageDisposeRatio(double ratio) =>
       _settingsBox.put(Settings.fixedImageDisposeRatio, ratio.clamp(0.0, 1.0));
 
-  bool get fixMissingFont => _settingsBox.get(Settings.fixMissingFont,
-      defaultValue: GetPlatform.isIOS);
+  bool get fixMissingFont =>
+      _settingsBox.get(Settings.fixMissingFont, defaultValue: true);
 
   set fixMissingFont(bool fixMissingFont) =>
       _settingsBox.put(Settings.fixMissingFont, fixMissingFont);
@@ -847,9 +848,8 @@ class SettingsService extends GetxService {
             1));
     isRestoreForumPage =
         box.get(Settings.restoreForumPage, defaultValue: false);
-    // 是否修复字体
-    isFixMissingFont =
-        box.get(Settings.fixMissingFont, defaultValue: GetPlatform.isIOS);
+    // 默认启用内置思源黑体（完整 CJK 支持）
+    isFixMissingFont = box.get(Settings.fixMissingFont, defaultValue: true);
 
     XdnmbProxy.isWeb = kIsWeb;
     XdnmbProxy.proxyUrl =
@@ -915,6 +915,8 @@ class SettingsService extends GetxService {
   }
 
   TextStyle postHeaderTextStyle([TextStyle? textStyle]) => TextStyle(
+        fontFamily: AppTheme.fontFamily,
+        fontFamilyFallback: AppTheme.fontFamilyFallback,
         fontSize: postHeaderFontSize,
         fontWeight: FontWeightExtension.fromInt(postHeaderFontWeight),
         height: postHeaderDefaultLineHeight,
@@ -922,6 +924,8 @@ class SettingsService extends GetxService {
       ).merge(textStyle);
 
   TextStyle postContentTextStyle([TextStyle? textStyle]) => TextStyle(
+        fontFamily: AppTheme.fontFamily,
+        fontFamilyFallback: AppTheme.fontFamilyFallback,
         fontSize: postContentFontSize,
         fontWeight: FontWeightExtension.fromInt(postContentFontWeight),
         height: postContentLineHeight,

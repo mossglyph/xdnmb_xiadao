@@ -8,7 +8,7 @@ part of 'controller.dart';
 
 class PostBaseDataAdapter extends TypeAdapter<PostBaseData> {
   @override
-  final int typeId = 7;
+  final typeId = 7;
 
   @override
   PostBaseData read(BinaryReader reader) {
@@ -17,16 +17,16 @@ class PostBaseDataAdapter extends TypeAdapter<PostBaseData> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return PostBaseData(
-      id: fields[0] as int,
-      forumId: fields[1] as int?,
-      replyCount: fields[2] as int?,
+      id: (fields[0] as num).toInt(),
+      forumId: (fields[1] as num?)?.toInt(),
+      replyCount: (fields[2] as num?)?.toInt(),
       postTime: fields[3] as DateTime,
       userHash: fields[4] as String,
-      name: fields[5] as String,
-      title: fields[6] as String,
+      name: fields[5] == null ? '' : fields[5] as String,
+      title: fields[6] == null ? '' : fields[6] as String,
       content: fields[7] as String,
       isSage: fields[8] as bool?,
-      isAdmin: fields[9] as bool,
+      isAdmin: fields[9] == null ? false : fields[9] as bool,
       isHidden: fields[10] as bool?,
     );
   }
@@ -72,7 +72,7 @@ class PostBaseDataAdapter extends TypeAdapter<PostBaseData> {
 
 class SearchAdapter extends TypeAdapter<Search> {
   @override
-  final int typeId = 10;
+  final typeId = 10;
 
   @override
   Search read(BinaryReader reader) {
@@ -82,8 +82,8 @@ class SearchAdapter extends TypeAdapter<Search> {
     };
     return Search(
       text: fields[0] as String,
-      caseSensitive: fields[1] as bool,
-      useWildcard: fields[2] as bool,
+      caseSensitive: fields[1] == null ? false : fields[1] as bool,
+      useWildcard: fields[2] == null ? false : fields[2] as bool,
     );
   }
 
@@ -113,7 +113,7 @@ class SearchAdapter extends TypeAdapter<Search> {
 class PostListControllerDataAdapter
     extends TypeAdapter<PostListControllerData> {
   @override
-  final int typeId = 9;
+  final typeId = 9;
 
   @override
   PostListControllerData read(BinaryReader reader) {
@@ -123,11 +123,11 @@ class PostListControllerDataAdapter
     };
     return PostListControllerData(
       postListType: fields[0] as PostListType,
-      id: fields[1] as int?,
-      page: fields[2] as int,
+      id: (fields[1] as num?)?.toInt(),
+      page: fields[2] == null ? 1 : (fields[2] as num).toInt(),
       post: fields[3] as PostBaseData?,
-      pageIndex: fields[4] as int?,
-      dateRange: (fields[5] as List?)?.cast<DateTimeRange?>(),
+      pageIndex: (fields[4] as num?)?.toInt(),
+      dateRange: (fields[5] as List?)?.cast<DateTimeRange<DateTime>?>(),
       search: (fields[6] as List?)?.cast<Search?>(),
     );
   }
@@ -165,7 +165,7 @@ class PostListControllerDataAdapter
 
 class PostListTypeAdapter extends TypeAdapter<PostListType> {
   @override
-  final int typeId = 8;
+  final typeId = 8;
 
   @override
   PostListType read(BinaryReader reader) {
@@ -194,25 +194,18 @@ class PostListTypeAdapter extends TypeAdapter<PostListType> {
     switch (obj) {
       case PostListType.thread:
         writer.writeByte(0);
-        break;
       case PostListType.onlyPoThread:
         writer.writeByte(1);
-        break;
       case PostListType.forum:
         writer.writeByte(2);
-        break;
       case PostListType.timeline:
         writer.writeByte(3);
-        break;
       case PostListType.feed:
         writer.writeByte(4);
-        break;
       case PostListType.history:
         writer.writeByte(5);
-        break;
       case PostListType.taggedPostList:
         writer.writeByte(6);
-        break;
     }
   }
 

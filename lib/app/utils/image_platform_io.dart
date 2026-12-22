@@ -93,7 +93,9 @@ Future<void> savePlatformPostImage(PostBase post) async {
       if (GetPlatform.isIOS) {
         if (image.hasPhotoLibraryPermission) {
           final result = await SaverGallery.saveFile(
-              file: info.file.path, name: fileName, androidExistNotSave: true);
+              filePath: info.file.path,
+              fileName: fileName,
+              skipIfExists: true);
           if (result.isSuccess) {
             showToast('图片保存到相册成功');
           } else {
@@ -143,7 +145,7 @@ Future<bool> savePlatformImageData(
 
           try {
             final result = await SaverGallery.saveFile(
-                file: file.path, name: filename, androidExistNotSave: true);
+                filePath: file.path, fileName: filename, skipIfExists: true);
             if (result.isSuccess) {
               showToast('图片保存到相册成功');
               return true;
@@ -159,7 +161,7 @@ Future<bool> savePlatformImageData(
           }
         } else {
           final result = await SaverGallery.saveImage(imageData,
-              quality: 100, name: filename, androidExistNotSave: true);
+              quality: 100, fileName: filename, skipIfExists: true);
           if (result.isSuccess) {
             showToast('图片保存到相册成功');
             return true;

@@ -1,7 +1,7 @@
 import 'dart:collection';
 import 'dart:math';
 
-import 'package:isar/isar.dart';
+import 'package:isar_community/isar.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
 import '../data/models/isar_io/reference.dart';

@@ -8,7 +8,7 @@ part of 'tag.dart';
 
 class TagDataAdapter extends TypeAdapter<TagData> {
   @override
-  final int typeId = 11;
+  final typeId = 11;
 
   @override
   TagData read(BinaryReader reader) {
@@ -17,10 +17,10 @@ class TagDataAdapter extends TypeAdapter<TagData> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return TagData(
-      id: fields[0] as int,
+      id: (fields[0] as num).toInt(),
       name: fields[1] as String,
-      backgroundColorValue: fields[2] as int?,
-      textColorValue: fields[3] as int?,
+      backgroundColorValue: (fields[2] as num?)?.toInt(),
+      textColorValue: (fields[3] as num?)?.toInt(),
       pinnedPosts: fields[4] == null ? [] : (fields[4] as List).cast<int>(),
     );
   }

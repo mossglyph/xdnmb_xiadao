@@ -1,4 +1,4 @@
-import 'package:hive/hive.dart';
+import 'package:hive_ce/hive.dart';
 import 'package:xdnmb_api/xdnmb_api.dart';
 
 part 'emoticon.g.dart';

@@ -86,6 +86,15 @@ class DumpItem extends StatelessWidget {
 
 typedef FetchPage<T> = Future<List<T>> Function(int page);
 
+class _WrappedPagingError implements Exception {
+  final Object cause;
+
+  const _WrappedPagingError(this.cause);
+
+  @override
+  String toString() => exceptionMessage(cause);
+}
+
 class BiListViewController {
   bool _isLoadingMore = false;
 
@@ -174,21 +183,26 @@ class BiListView<T> extends StatefulWidget {
     required int columns,
     required double horizontalMargin,
   }) {
-    final Widget sliver = columns > 1
-        ? PagedSliverMasonryGrid<int, T>.count(
-            pagingController: pagingController,
-            builderDelegate: builderDelegate,
-            crossAxisCount: columns,
-            crossAxisSpacing: 14.0,
-            mainAxisSpacing: 4.0,
-            showNewPageProgressIndicatorAsGridChild: false,
-            showNewPageErrorIndicatorAsGridChild: false,
-            showNoMoreItemsIndicatorAsGridChild: false,
-          )
-        : PagedSliverList<int, T>(
-            pagingController: pagingController,
-            builderDelegate: builderDelegate,
-          );
+    final Widget sliver = PagingListener<int, T>(
+      controller: pagingController,
+      builder: (context, state, fetchNextPage) => columns > 1
+          ? PagedSliverMasonryGrid<int, T>.count(
+              state: state,
+              fetchNextPage: fetchNextPage,
+              builderDelegate: builderDelegate,
+              crossAxisCount: columns,
+              crossAxisSpacing: 14.0,
+              mainAxisSpacing: 4.0,
+              showNewPageProgressIndicatorAsGridChild: false,
+              showNewPageErrorIndicatorAsGridChild: false,
+              showNoMoreItemsIndicatorAsGridChild: false,
+            )
+          : PagedSliverList<int, T>(
+              state: state,
+              fetchNextPage: fetchNextPage,
+              builderDelegate: builderDelegate,
+            ),
+    );
 
     return SliverPadding(
       key: key,
@@ -215,8 +229,6 @@ class _BiListViewState<T> extends State<BiListView<T>>
     controlFinishLoad: true,
   );
 
-  int _itemListLength = 0;
-
   late ScrollController _scrollController;
 
   final RxBool _isOutOfBoundary = true.obs;
@@ -242,95 +254,111 @@ class _BiListViewState<T> extends State<BiListView<T>>
 
   String? _pagingDownError;
 
-  Future<void> _fetchUpPage(int page, [bool rethrowError = false]) async {
-    if (!_isFetchingUp) {
-      _isFetchingUp = true;
-      _pagingUpError = null;
+  int? _getNextUpPageKey(PagingState<int, T> state) {
+    final prevKey = state.keys?.lastOrNull;
+    final nextKey = prevKey == null ? (_initialPage - 1) : (prevKey - 1);
+    if (nextKey < widget.firstPage) {
+      return null;
+    }
+    return nextKey;
+  }
 
-      try {
-        final lastPage = widget.lastPage;
-        if (lastPage != null && page > lastPage) {
-          _pagingUpController?.appendPage([], page - 1);
-          return;
-        }
-
-        if (page >= widget.firstPage) {
-          debugPrint('up page fetching $T page: $page');
-
-          List<T> list = await widget.fetch(page);
-          if (list.isEmpty && widget.fetchFallback != null) {
-            list = await widget.fetchFallback!(page);
-          }
-
-          page != widget.firstPage
-              ? _pagingUpController?.appendPage(
-                  list.reversed.toList(), page - 1)
-              : _pagingUpController?.appendLastPage(list.reversed.toList());
-        } else {
-          _pagingUpController?.appendLastPage([]);
-        }
-      } catch (e) {
-        debugPrint('up page 获取$T列表失败：$e');
-        if (rethrowError) {
-          rethrow;
-        } else {
-          _pagingUpController?.error = e;
-        }
-      } finally {
-        _isFetchingUp = false;
+  int? _getNextDownPageKey(PagingState<int, T> state) {
+    final keys = state.keys;
+    if (keys == null || keys.isEmpty) {
+      final lastPage = widget.lastPage;
+      if (lastPage != null && _initialPage > lastPage) {
+        return null;
       }
+      return _initialPage;
+    }
+    final prevKey = keys.last;
+    final prevPage = state.pages?.lastOrNull;
+    if (prevKey >= widget.firstPage && (prevPage == null || prevPage.isEmpty)) {
+      return null;
+    }
+    final nextKey = prevKey + 1;
+    final lastPage = widget.lastPage;
+    if (lastPage != null && nextKey > lastPage) {
+      return null;
+    }
+    return nextKey;
+  }
+
+  Future<List<T>> _fetchUpPage(int page) async {
+    _isFetchingUp = true;
+    _pagingUpError = null;
+
+    try {
+      final lastPage = widget.lastPage;
+      if (lastPage != null && page > lastPage) {
+        return <T>[];
+      }
+
+      if (page >= widget.firstPage) {
+        debugPrint('up page fetching $T page: $page');
+
+        List<T> list = await widget.fetch(page);
+        if (list.isEmpty && widget.fetchFallback != null) {
+          list = await widget.fetchFallback!(page);
+        }
+
+        return list.reversed.toList();
+      }
+
+      return <T>[];
+    } catch (e) {
+      debugPrint('up page 获取$T列表失败：$e');
+      if (e is Exception) {
+        rethrow;
+      }
+      throw _WrappedPagingError(e);
+    } finally {
+      _isFetchingUp = false;
     }
   }
 
-  Future<void> _fetchDownPage(int page, [bool rethrowError = false]) async {
-    if (!_isFetchingDown) {
-      _isFetchingDown = true;
-      _pagingDownError = null;
+  Future<List<T>> _fetchDownPageItems(int page) async {
+    final lastPage = widget.lastPage;
+    if (lastPage != null && page > lastPage) {
+      return <T>[];
+    }
 
-      try {
-        final lastPage = widget.lastPage;
-        if (lastPage != null && page > lastPage) {
-          _pagingDownController?.appendLastPage([]);
-          return;
-        }
+    if (page < widget.firstPage) {
+      return <T>[];
+    }
 
-        if (page >= widget.firstPage) {
-          debugPrint('down page fetching $T page: $page');
+    debugPrint('down page fetching $T page: $page');
 
-          List<T> list = await widget.fetch(page);
-
-          if (_isLoadingMore.value && _pagingDownController?.itemList != null) {
-            _pagingDownController?.itemList!.removeRange(
-                _itemListLength, (_pagingDownController?.itemList)!.length);
-          }
-
-          if (list.isNotEmpty) {
-            _lastPage = page;
-            _itemListLength = _pagingDownController?.itemList?.length ?? 0;
-          } else if (widget.getMaxPage != null &&
-              widget.fetchFallback != null &&
-              page <= widget.getMaxPage!()) {
-            list = await widget.fetchFallback!(page);
-            _lastPage = page;
-            _itemListLength = _pagingDownController?.itemList?.length ?? 0;
-          }
-
-          list.isNotEmpty && (lastPage == null || page < lastPage)
-              ? _pagingDownController?.appendPage(list, page + 1)
-              : _pagingDownController?.appendLastPage(list);
-        } else {
-          _pagingDownController?.appendPage([], page + 1);
-        }
-      } catch (e) {
-        debugPrint('down page 获取$T列表失败：$e');
-        if (rethrowError) {
-          rethrow;
-        } else {
-          _pagingDownController?.error = e;
-        }
-      } finally {
-        _isFetchingDown = false;
+    List<T> list = await widget.fetch(page);
+    if (list.isNotEmpty) {
+      _lastPage = page;
+    } else if (widget.getMaxPage != null &&
+        widget.fetchFallback != null &&
+        page <= widget.getMaxPage!()) {
+      list = await widget.fetchFallback!(page);
+      if (list.isNotEmpty) {
+        _lastPage = page;
       }
+    }
+
+    return list;
+  }
+
+  Future<List<T>> _fetchDownPage(int page) async {
+    _isFetchingDown = true;
+    _pagingDownError = null;
+
+    try {
+      return await _fetchDownPageItems(page);
+    } catch (e) {
+      debugPrint('down page 获取$T列表失败：$e');
+      if (e is Exception) {
+        rethrow;
+      }
+      throw _WrappedPagingError(e);
+    } finally {
+      _isFetchingDown = false;
     }
   }
 
@@ -342,14 +370,43 @@ class _BiListViewState<T> extends State<BiListView<T>>
         widget.onRefresh?.call();
 
         if (_initialPage == widget.firstPage) {
+          _lastPage = _initialPage;
           _pagingUpController?.refresh();
           _pagingDownController?.refresh();
         } else {
-          _pagingUpController?.itemList?.clear();
-          _pagingDownController?.itemList?.clear();
+          _isFetchingUp = true;
+          _isFetchingDown = true;
+          _pagingUpError = null;
+          _pagingDownError = null;
 
-          await _fetchUpPage(widget.firstPage, true);
-          await _fetchDownPage(widget.firstPage + 1, true);
+          try {
+            List<T> upList = await widget.fetch(widget.firstPage);
+            if (upList.isEmpty && widget.fetchFallback != null) {
+              upList = await widget.fetchFallback!(widget.firstPage);
+            }
+
+            final downPage = widget.firstPage + 1;
+            final downList = await _fetchDownPageItems(downPage);
+            if (downList.isEmpty) {
+              _lastPage = widget.firstPage;
+            }
+
+            final lastPage = widget.lastPage;
+            _pagingUpController?.value = PagingState<int, T>(
+              pages: [upList.reversed.toList()],
+              keys: [widget.firstPage],
+              hasNextPage: false,
+            );
+            _pagingDownController?.value = PagingState<int, T>(
+              pages: [downList],
+              keys: [downPage],
+              hasNextPage: downList.isNotEmpty &&
+                  (lastPage == null || downPage < lastPage),
+            );
+          } finally {
+            _isFetchingUp = false;
+            _isFetchingDown = false;
+          }
         }
       } catch (e) {
         showToast('刷新出现错误：${exceptionMessage(e)}');
@@ -362,14 +419,42 @@ class _BiListViewState<T> extends State<BiListView<T>>
   Future<void> _loadMore() async {
     if (!_isLoadingMore.value && !_isFetchingDown) {
       _isLoadingMore.value = true;
+      _isFetchingDown = true;
+      _pagingDownError = null;
 
       try {
         widget.onLoadMore?.call();
 
-        await _fetchDownPage(_lastPage, true);
+        final targetPage =
+            _lastPage >= widget.firstPage ? _lastPage : widget.firstPage;
+        final list = await _fetchDownPageItems(targetPage);
+        final controller = _pagingDownController;
+        if (controller != null) {
+          final current = controller.value;
+          final oldPages = current.pages ?? <List<T>>[];
+          final oldKeys = current.keys ?? const <int>[];
+          final idx = oldKeys.indexOf(targetPage);
+          final List<List<T>> newPages;
+          final List<int> newKeys;
+          if (idx >= 0) {
+            newPages = [...oldPages.sublist(0, idx), list];
+            newKeys = [...oldKeys.sublist(0, idx), targetPage];
+          } else {
+            newPages = [...oldPages, list];
+            newKeys = [...oldKeys, targetPage];
+          }
+          final lastPage = widget.lastPage;
+          controller.value = PagingState<int, T>(
+            pages: newPages,
+            keys: newKeys,
+            hasNextPage:
+                list.isNotEmpty && (lastPage == null || targetPage < lastPage),
+          );
+        }
       } catch (e) {
         showToast('加载出现错误：${exceptionMessage(e)}');
       } finally {
+        _isFetchingDown = false;
         _isLoadingMore.value = false;
       }
     }
@@ -396,7 +481,7 @@ class _BiListViewState<T> extends State<BiListView<T>>
           if (!user.hasBrowseCookie && message.contains('饼干')) {
             AppRoutes.toUser();
           } else {
-            controller?.retryLastFailedRequest();
+            controller?.fetchNextPage();
           }
         }
       },
@@ -509,12 +594,16 @@ class _BiListViewState<T> extends State<BiListView<T>>
     super.initState();
 
     _initialPage = widget.initialPage;
+    _lastPage = _initialPage;
 
-    _pagingUpController = PagingController(firstPageKey: _initialPage - 1);
-    _pagingDownController = PagingController(firstPageKey: _initialPage);
-
-    _pagingUpController!.addPageRequestListener(_fetchUpPage);
-    _pagingDownController!.addPageRequestListener(_fetchDownPage);
+    _pagingUpController = PagingController<int, T>(
+      getNextPageKey: _getNextUpPageKey,
+      fetchPage: _fetchUpPage,
+    );
+    _pagingDownController = PagingController<int, T>(
+      getNextPageKey: _getNextDownPageKey,
+      fetchPage: _fetchDownPage,
+    );
 
     _scrollController = widget.scrollController ?? ScrollController();
     _scrollController.addListener(_checkBoundary);
@@ -551,14 +640,8 @@ class _BiListViewState<T> extends State<BiListView<T>>
     _isLoadingMoreSubscription?.cancel();
     _isLoadingMoreSubscription = null;
     widget.controller?._reset(_loadMore);
-    _pagingUpController?.removePageRequestListener(_fetchUpPage);
-    _pagingUpController?.error = null;
-    _pagingUpController?.itemList = null;
     _pagingUpController?.dispose();
     _pagingUpController = null;
-    _pagingDownController?.removePageRequestListener(_fetchDownPage);
-    _pagingDownController?.error = null;
-    _pagingDownController?.itemList = null;
     _pagingDownController?.dispose();
     _pagingDownController = null;
     _refreshController?.dispose();

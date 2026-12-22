@@ -11,6 +11,10 @@ abstract class Guide {
 
   static bool isShowEndDrawerGuides = false;
 
+  static bool canShowGuide(BuildContext context) =>
+      SettingsService.shouldShowGuide &&
+      context.findAncestorStateOfType<ShowCaseWidgetState>() != null;
+
   static List<GlobalKey> get forumGuides => [
         if (AppBarMenuGuide._key.currentState?.mounted ?? false)
           AppBarMenuGuide._key,
@@ -56,25 +60,25 @@ class AppBarMenuGuide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!Guide.canShowGuide(context)) {
+      return child;
+    }
     final settings = SettingsService.to;
 
-    return SettingsService.shouldShowGuide
-        ? Obx(
-            () {
-              final text =
-                  settings.endDrawerSettingRx == 1 ? '标签页列表' : '版块列表';
+    return Obx(
+      () {
+        final text = settings.endDrawerSettingRx == 1 ? '标签页列表' : '版块列表';
 
-              // autocorrect: false
-              return Showcase(
-                key: _key,
-                title: '$text菜单',
-                description: '点击打开$text',
-                child: child,
-              );
-              // autocorrect: true
-            },
-          )
-        : child;
+        // autocorrect: false
+        return Showcase(
+          key: _key,
+          title: '$text菜单',
+          description: '点击打开$text',
+          child: child,
+        );
+        // autocorrect: true
+      },
+    );
   }
 }
 
@@ -86,7 +90,7 @@ class AppBarTitleGuide extends StatelessWidget {
   const AppBarTitleGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(
           key: _key,
           title: '标题栏',
@@ -104,7 +108,7 @@ class AppBarPageButtonGuide extends StatelessWidget {
   const AppBarPageButtonGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(key: _key, title: '页数', description: '点击可以跳转页数', child: child)
       : child;
 }
@@ -117,7 +121,7 @@ class AppBarPopupMenuGuide extends StatelessWidget {
   const AppBarPopupMenuGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(key: _key, title: '菜单', description: '点击打开功能菜单', child: child)
       : child;
 }
@@ -132,8 +136,10 @@ class ThreadGuide extends StatelessWidget {
   const ThreadGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => Showcase(
-      key: _key, title: '主串', description: '点击查看串的内容，长按打开功能菜单', child: child);
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
+      ? Showcase(
+          key: _key, title: '主串', description: '点击查看串的内容，长按打开功能菜单', child: child)
+      : child;
 }
 
 class FloatingButtonGuide extends StatelessWidget {
@@ -144,7 +150,7 @@ class FloatingButtonGuide extends StatelessWidget {
   const FloatingButtonGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.isShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(key: _key, title: '发串', description: '点击发串或回串', child: child)
       : child;
 }
@@ -160,6 +166,9 @@ class TabListGuide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!Guide.canShowGuide(context)) {
+      return child;
+    }
     final settings = SettingsService.to;
 
     return Obx(() {
@@ -187,7 +196,7 @@ class DarkModeGuide extends StatelessWidget {
   const DarkModeGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(
           key: _key, title: '黑夜模式', description: '点击切换白天/黑夜模式', child: child)
       : child;
@@ -201,7 +210,7 @@ class SearchGuide extends StatelessWidget {
   const SearchGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(
           key: _key,
           title: '查询',
@@ -218,7 +227,7 @@ class SettingsGuide extends StatelessWidget {
   const SettingsGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(
           key: _key,
           title: '设置',
@@ -235,7 +244,7 @@ class HistoryGuide extends StatelessWidget {
   const HistoryGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(
           key: _key, title: '历史记录', description: '点击查看浏览、发串和回复记录', child: child)
       : child;
@@ -249,7 +258,7 @@ class FeedGuide extends StatelessWidget {
   const FeedGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(
           key: _key, title: '订阅/标签', description: '点击查看订阅和标签', child: child)
       : child;
@@ -264,6 +273,9 @@ class ForumListGuide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!Guide.canShowGuide(context)) {
+      return child;
+    }
     final settings = SettingsService.to;
 
     return Obx(() {
@@ -291,7 +303,7 @@ class ReorderForumsGuide extends StatelessWidget {
   const ReorderForumsGuide(this.child, {super.key});
 
   @override
-  Widget build(BuildContext context) => SettingsService.shouldShowGuide
+  Widget build(BuildContext context) => Guide.canShowGuide(context)
       ? Showcase(
           key: _key,
           title: '版块管理',
